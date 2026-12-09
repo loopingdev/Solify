@@ -846,22 +846,19 @@ async function authenticateWithSolanaAdapter(adapter) {
 
 function updateAuthHeaderButton() {
   const btn = $("connectWalletBtn");
-  const discBtn = $("headerDisconnectBtn");
+  const chevron = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.7;"><polyline points="6 9 12 15 18 9"/></svg>`;
   if (state.authWallet) {
-    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.authWallet))}</span>`;
-    discBtn?.classList.remove("hidden");
+    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.authWallet))}</span>${chevron}`;
     $("walletMenuKind").textContent = "Solana Wallet Connected";
     $("walletMenuAddr").textContent = shortAddr(state.authWallet);
     $("walletMenuAddr").title = state.authWallet;
   } else if (state.evmAccount) {
-    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.evmAccount))}</span>`;
-    discBtn?.classList.remove("hidden");
+    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.evmAccount))}</span>${chevron}`;
     $("walletMenuKind").textContent = "EVM Wallet Connected";
     $("walletMenuAddr").textContent = shortAddr(state.evmAccount);
     $("walletMenuAddr").title = state.evmAccount;
   } else {
     btn.textContent = "Connect Wallet";
-    discBtn?.classList.add("hidden");
     $("walletAccountMenu")?.classList.add("hidden");
   }
 }
@@ -1421,7 +1418,6 @@ $("walletSwitchBtn")?.addEventListener("click", () => {
 });
 
 $("walletDisconnectBtn")?.addEventListener("click", disconnectAllWallets);
-$("headerDisconnectBtn")?.addEventListener("click", disconnectAllWallets);
 
 $("chainSearchInput").addEventListener("input", (e) => renderChainDropdown(e.target.value));
 $("searchTokenBtn").addEventListener("click", searchCoinGeckoTokens);
