@@ -569,8 +569,10 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
     itemDescription: link.description,
     orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
   });
+  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   return res.json({
     paymentLink: { ...link, url: `${config.publicBaseUrl}/pay/${link.id}` },
+    sessionUrl: `${config.publicBaseUrl}/pay/${link.id}/${session.id}`,
     session,
   });
 });
@@ -578,7 +580,26 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
 // --- Static Frontend & Drop-in Embed ---
 app.use(express.static(publicDir));
 
-app.get("/pay/:linkId", (_req: Request, res: Response) => {
+// Visiting a reusable 1-Link (/pay/lnk_...) mints a unique 15-minute session slug
+// and redirects the buyer to /pay/:linkId/:sessionId (Stripe Payment Links behavior)
+app.get("/pay/:linkId", (req: Request, res: Response) => {
+  const link = db.getPaymentLink(String(req.params.linkId));
+  if (!link) return res.sendFile(path.join(publicDir, "index.html"));
+  const merchant = db.findMerchantById(link.merchantId);
+  if (!merchant) return res.sendFile(path.join(publicDir, "index.html"));
+
+  const session = db.createSession(merchant, {
+    amountUsd: link.amountUsd,
+    itemName: link.title,
+    itemDescription: link.description,
+    orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
+  });
+  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+  return res.redirect(302, `/pay/${encodeURIComponent(link.id)}/${encodeURIComponent(session.id)}${qs}`);
+});
+
+app.get("/pay/:linkId/:sessionId", (_req: Request, res: Response) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });
 

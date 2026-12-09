@@ -131,13 +131,37 @@ async function initSession() {
     document.querySelector(".main").style.paddingTop = "16px";
   }
 
-  // 1. Reusable Stripe-style 1-Link Checkout (/pay/lnk_...)
-  const payLinkMatch = window.location.pathname.match(/^\/pay\/([^/?#]+)/);
-  if (payLinkMatch) {
-    const res = await fetch(`/api/v1/payment-links/${encodeURIComponent(payLinkMatch[1])}`);
+  // 1a. Unique 1-Link Customer Session (/pay/lnk_.../cs_...)
+  const payLinkSessionMatch = window.location.pathname.match(/^\/pay\/([^/?#]+)\/([^/?#]+)/);
+  if (payLinkSessionMatch) {
+    const [, linkId, sessionId] = payLinkSessionMatch;
+    state.paymentLinkId = linkId;
+    const res = await fetch(`/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
     const data = await res.json();
     if (res.ok && data.session) {
       state.session = data.session;
+      renderSessionHeader();
+      if (!isEmbed) {
+        $("topbar").classList.add("hidden");
+        $("standaloneCheckoutBar").classList.remove("hidden");
+      }
+      $("demoCheckoutBanner").classList.add("hidden");
+      switchTab("checkout");
+      return { autoQuote: data.session.status === "open" };
+    }
+  }
+
+  // 1b. Reusable Stripe-style 1-Link Checkout fallback (/pay/lnk_...) -> assign unique session slug in URL
+  const payLinkMatch = window.location.pathname.match(/^\/pay\/([^/?#]+)$/);
+  if (payLinkMatch) {
+    const linkId = payLinkMatch[1];
+    state.paymentLinkId = linkId;
+    const res = await fetch(`/api/v1/payment-links/${encodeURIComponent(linkId)}`);
+    const data = await res.json();
+    if (res.ok && data.session) {
+      state.session = data.session;
+      const nextUrl = `/pay/${encodeURIComponent(linkId)}/${encodeURIComponent(data.session.id)}${window.location.search}`;
+      window.history.replaceState(null, "", nextUrl);
       renderSessionHeader();
       // Distraction-free standalone Stripe-style checkout
       $("topbar").classList.add("hidden");
@@ -162,7 +186,7 @@ async function initSession() {
       }
       $("demoCheckoutBanner").classList.add("hidden");
       switchTab("checkout");
-      return { autoQuote: true };
+      return { autoQuote: data.session.status === "open" };
     }
   }
 
@@ -1674,12 +1698,18 @@ $("tokenSearchInput").addEventListener("keydown", (e) => {
 $("primaryActionBtn").addEventListener("click", handlePrimaryAction);
 $("copySessionLinkBtn")?.addEventListener("click", async () => {
   if (!state.session) return;
-  const link = `${window.location.origin}/checkout/${encodeURIComponent(state.session.id)}`;
+  const link = state.paymentLinkId
+    ? `${window.location.origin}/pay/${encodeURIComponent(state.paymentLinkId)}/${encodeURIComponent(state.session.id)}`
+    : `${window.location.origin}/checkout/${encodeURIComponent(state.session.id)}`;
   await navigator.clipboard.writeText(link);
   $("copySessionLinkBtn").textContent = "Copied!";
   setTimeout(() => ($("copySessionLinkBtn").textContent = "Copy 15m Link"), 1400);
 });
 $("restartExpiredSessionBtn")?.addEventListener("click", async () => {
+  if (state.paymentLinkId) {
+    window.location.href = `/pay/${encodeURIComponent(state.paymentLinkId)}`;
+    return;
+  }
   if (window.location.pathname.startsWith("/pay/")) {
     window.location.reload();
     return;
