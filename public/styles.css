@@ -1009,8 +1009,15 @@ html, body {
 }
 .code-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
+}
+.code-tab-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: block;
 }
 
 /* Single Payment Invoice Modal with Rate Lock Countdown */
