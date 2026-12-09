@@ -27,6 +27,8 @@ const state = {
   quoteSeq: 0,
   merchantSubTab: "overview",
   orderFilter: "all",
+  ordersPage: 1,
+  ordersPerPage: 10,
 };
 
 const QUOTE_LOCK_SECONDS = 60;
@@ -955,6 +957,7 @@ function switchMerchantSubTab(subName) {
 
 function renderOrdersTable(sessions) {
   const tbody = $("recentSessionsList");
+  const pagBar = $("ordersPaginationBar");
   if (!tbody) return;
   const filtered = (sessions || []).filter((s) =>
     state.orderFilter === "all" ? true : s.status === state.orderFilter
@@ -962,10 +965,17 @@ function renderOrdersTable(sessions) {
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text-3);text-align:center;padding:24px;">No ${state.orderFilter === "all" ? "" : state.orderFilter + " "}orders for this store yet.</td></tr>`;
+    pagBar?.classList.add("hidden");
     return;
   }
 
-  tbody.innerHTML = filtered
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / state.ordersPerPage));
+  state.ordersPage = Math.min(Math.max(1, state.ordersPage), totalPages);
+  const startIdx = (state.ordersPage - 1) * state.ordersPerPage;
+  const pageItems = filtered.slice(startIdx, startIdx + state.ordersPerPage);
+
+  tbody.innerHTML = pageItems
     .map((s) => {
       const p = s.payment;
       const statusClass = s.status === "settled" || s.status === "submitted" ? "green" : "";
@@ -990,6 +1000,15 @@ function renderOrdersTable(sessions) {
       `;
     })
     .join("");
+
+  if (pagBar) {
+    pagBar.classList.remove("hidden");
+    const endIdx = Math.min(startIdx + pageItems.length, total);
+    $("ordersPageInfo").textContent = `Showing ${startIdx + 1}–${endIdx} of ${total}`;
+    $("ordersPageNum").textContent = `${state.ordersPage} / ${totalPages}`;
+    $("ordersPrevBtn").disabled = state.ordersPage <= 1;
+    $("ordersNextBtn").disabled = state.ordersPage >= totalPages;
+  }
 }
 
 function renderActiveOwnedStore() {
@@ -1456,6 +1475,7 @@ $("emptyCreateStoreBtn")?.addEventListener("click", () => switchMerchantSubTab("
 document.querySelectorAll("[data-order-filter]").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.orderFilter = btn.dataset.orderFilter;
+    state.ordersPage = 1;
     document.querySelectorAll("[data-order-filter]").forEach((b) => {
       b.classList.toggle("active", b.dataset.orderFilter === state.orderFilter);
     });
@@ -1464,8 +1484,23 @@ document.querySelectorAll("[data-order-filter]").forEach((btn) => {
   });
 });
 
+$("ordersPrevBtn")?.addEventListener("click", () => {
+  if (state.ordersPage > 1) {
+    state.ordersPage -= 1;
+    const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+    renderOrdersTable(store?.sessions || []);
+  }
+});
+
+$("ordersNextBtn")?.addEventListener("click", () => {
+  state.ordersPage += 1;
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  renderOrdersTable(store?.sessions || []);
+});
+
 $("ownedStoreSelect").addEventListener("change", (e) => {
   state.activeOwnedStoreId = e.target.value;
+  state.ordersPage = 1;
   state.revealSecret = false;
   renderActiveOwnedStore();
 });
