@@ -33,8 +33,11 @@
           <span class="dot-live"></span>
           <span>CoinGecko Pro API</span>
         </span>
-        <div class="wallet-menu-wrap" id="walletMenuWrap">
+        <div class="wallet-menu-wrap row" id="walletMenuWrap" style="gap:6px;">
           <button type="button" class="btn sm" id="connectWalletBtn">Connect Wallet</button>
+          <button type="button" class="btn sm hidden" id="headerDisconnectBtn" title="Disconnect Wallet" style="color:var(--danger);border-color:rgba(239,68,68,0.35);">
+            Disconnect
+          </button>
           <div class="wallet-dropdown hidden" id="walletAccountMenu">
             <div class="wallet-dropdown-head">
               <div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;" id="walletMenuKind">Connected Wallet</div>
