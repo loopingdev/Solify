@@ -23,7 +23,7 @@
         <img src="/favicon.svg" alt="Solify" width="28" height="28" style="display:block;border-radius:7px;" />
         <span class="brand-name">Solify</span>
         <span class="brand-divider"></span>
-        <span class="brand-tag">Solana USDC Checkout</span>
+
       </a>
 
       <nav class="nav" aria-label="Primary">
@@ -338,7 +338,7 @@
             </div>
           </div>
 
-          <label class="section-label">2. Select Token or Search Any Long-Tail Asset (CoinGecko)</label>
+          <label class="section-label">2. Select Token or Search Any Token</label>
           <div class="row">
             <input type="text" class="input" id="tokenSearchInput"
               placeholder="Search symbol, name, or paste 0x... / Solana mint address" />
@@ -360,6 +360,17 @@
             </div>
             <div id="ltTableBody">
               <div style="padding:14px;color:var(--text-3);font-size:12px;">Loading CoinGecko Onchain pools...</div>
+            </div>
+          </div>
+          <div id="ltPaginationBar" class="row-between hidden"
+            style="margin-top:8px;font-size:11.5px;color:var(--text-3);">
+            <span id="ltPageInfo" class="num">Showing 1–5 of 0</span>
+            <div class="row" style="gap:4px;">
+              <button type="button" class="btn sm" id="ltPrevBtn"
+                style="height:24px;padding:0 8px;font-size:11px;">Prev</button>
+              <span id="ltPageNum" class="mono" style="padding:0 4px;color:var(--text);">1 / 1</span>
+              <button type="button" class="btn sm" id="ltNextBtn"
+                style="height:24px;padding:0 8px;font-size:11px;">Next</button>
             </div>
           </div>
 
@@ -608,8 +619,7 @@
                 </div>
                 <div>
                   <label class="section-label" style="margin-top:0;">Stock (Optional)</label>
-                  <input class="input num" id="prodStockInput" type="number" step="1" min="0"
-                    placeholder="Unlimited" />
+                  <input class="input num" id="prodStockInput" type="number" step="1" min="0" placeholder="Unlimited" />
                 </div>
               </div>
 
@@ -750,7 +760,7 @@
         <div class="panel">
           <div class="panel-header">
             <h2 class="panel-title">Developer Docs &amp; Store Integration</h2>
-            <span class="tag">Zero Web3 Boilerplate</span>
+
           </div>
           <p style="margin:0 0 14px;color:var(--text-2);font-size:13px;">
             Integrate Solify into Shopify, WooCommerce, React, Next.js, or any backend. Accept any token across 50+
@@ -808,26 +818,27 @@
               <label class="section-label" style="margin:0;">HTML Drop-In Button (Unlimited or Stock-Tracked)</label>
               <button type="button" class="btn sm" data-copy-target="embedHtmlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedHtmlCode" style="margin-top:6px;">&lt;script src="http://localhost:4200/embed.js"&gt;&lt;/script&gt;
+            <div class="code-block mono" id="embedHtmlCode" style="margin-top:6px;">&lt;script
+              src="http://localhost:4200/embed.js"&gt;&lt;/script&gt;
 
-&lt;!-- Option A: Unlimited ad-hoc checkout --&gt;
-&lt;button
-  data-solify-key="pk_solify_demo_hackathon_2026"
-  data-amount="25"
-  data-item="Pro Annual License"
-  data-chain="1"
-&gt;
-  Pay with Any Crypto
-&lt;/button&gt;
+              &lt;!-- Option A: Unlimited ad-hoc checkout --&gt;
+              &lt;button
+              data-solify-key="pk_solify_demo_hackathon_2026"
+              data-amount="25"
+              data-item="Pro Annual License"
+              data-chain="1"
+              &gt;
+              Pay with Any Crypto
+              &lt;/button&gt;
 
-&lt;!-- Option B: Stock-tracked product (auto-reserves 15m, blocks if sold out) --&gt;
-&lt;button
-  data-solify-key="pk_solify_demo_hackathon_2026"
-  data-solify-product="prod_solify_demo_hwkey"
-  data-quantity="1"
-&gt;
-  Buy Limited Hardware Key
-&lt;/button&gt;</div>
+              &lt;!-- Option B: Stock-tracked product (auto-reserves 15m, blocks if sold out) --&gt;
+              &lt;button
+              data-solify-key="pk_solify_demo_hackathon_2026"
+              data-solify-product="prod_solify_demo_hwkey"
+              data-quantity="1"
+              &gt;
+              Buy Limited Hardware Key
+              &lt;/button&gt;</div>
           </div>
 
           <div id="snippet-react" class="hidden">
@@ -835,30 +846,31 @@
               <label class="section-label" style="margin:0;">React / Next.js (window.Solify SDK)</label>
               <button type="button" class="btn sm" data-copy-target="embedReactCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedReactCode" style="margin-top:6px;">// 1. Add &lt;script src="http://localhost:4200/embed.js" /&gt; in layout
-// 2. Check live stock (optional) &amp; open Solify Checkout modal:
-export function PayButton() {
-  const handlePay = async () =&gt; {
-    // Optional: check live availability before opening checkout
-    const prod = await window.Solify.getProduct("prod_solify_demo_hwkey");
-    if (!prod.inStock) return alert("Sold out!");
+            <div class="code-block mono" id="embedReactCode" style="margin-top:6px;">// 1. Add &lt;script
+              src="http://localhost:4200/embed.js" /&gt; in layout
+              // 2. Check live stock (optional) &amp; open Solify Checkout modal:
+              export function PayButton() {
+              const handlePay = async () =&gt; {
+              // Optional: check live availability before opening checkout
+              const prod = await window.Solify.getProduct("prod_solify_demo_hwkey");
+              if (!prod.inStock) return alert("Sold out!");
 
-    window.Solify.openCheckout({
-      apiKey: "pk_solify_demo_hackathon_2026",
-      productId: "prod_solify_demo_hwkey", // or pass amountUsd + itemName
-      quantity: 1,
-      metadata: { cartId: "cart_101" },     // echoed back in webhooks
-      defaultChainId: 1,                    // Ethereum Mainnet
-      onSettled: ({ sessionId, txHash, amountUsd }) =&gt; {
-        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);
-      },
-      onExpired: ({ sessionId }) =&gt; {
-        console.log("15m session expired (stock released):", sessionId);
-      },
-    });
-  };
-  return &lt;button onClick={handlePay}&gt;Pay with Any Crypto&lt;/button&gt;;
-}</div>
+              window.Solify.openCheckout({
+              apiKey: "pk_solify_demo_hackathon_2026",
+              productId: "prod_solify_demo_hwkey", // or pass amountUsd + itemName
+              quantity: 1,
+              metadata: { cartId: "cart_101" }, // echoed back in webhooks
+              defaultChainId: 1, // Ethereum Mainnet
+              onSettled: ({ sessionId, txHash, amountUsd }) =&gt; {
+              console.log("Solana USDC settled:", sessionId, amountUsd, txHash);
+              },
+              onExpired: ({ sessionId }) =&gt; {
+              console.log("15m session expired (stock released):", sessionId);
+              },
+              });
+              };
+              return &lt;button onClick={handlePay}&gt;Pay with Any Crypto&lt;/button&gt;;
+              }</div>
           </div>
 
           <div id="snippet-api" class="hidden">
@@ -866,29 +878,31 @@ export function PayButton() {
               <label class="section-label" style="margin:0;">REST API — Checkout Sessions &amp; Optional Stock</label>
               <button type="button" class="btn sm" data-copy-target="embedCurlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a checkout session (ad-hoc unlimited)
-curl -X POST http://localhost:4200/api/v1/checkout/sessions \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: sk_solify_demo_hackathon_2026" \
-  -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "metadata": {"sku": "PRO-1"}}'
+            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a checkout session
+              (ad-hoc unlimited)
+              curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: sk_solify_demo_hackathon_2026" \
+              -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "metadata": {"sku":
+              "PRO-1"}}'
 
-# 2. Optional: Create a stock-tracked product (omit stock or set null for unlimited)
-curl -X POST http://localhost:4200/api/v1/products \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: sk_solify_demo_hackathon_2026" \
-  -d '{"name": "Limited Hardware Key", "amountUsd": 45, "stock": 25, "sku": "HW-01", "maxPerOrder": 5}'
+              # 2. Optional: Create a stock-tracked product (omit stock or set null for unlimited)
+              curl -X POST http://localhost:4200/api/v1/products \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: sk_solify_demo_hackathon_2026" \
+              -d '{"name": "Limited Hardware Key", "amountUsd": 45, "stock": 25, "sku": "HW-01", "maxPerOrder": 5}'
 
-# 3. Checkout using productId (reserves stock for 15m; returns 409 if sold out)
-curl -X POST http://localhost:4200/api/v1/checkout/sessions \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: pk_solify_demo_hackathon_2026" \
-  -d '{"productId": "prod_solify_demo_hwkey", "quantity": 1, "orderId": "ORD-992"}'
+              # 3. Checkout using productId (reserves stock for 15m; returns 409 if sold out)
+              curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: pk_solify_demo_hackathon_2026" \
+              -d '{"productId": "prod_solify_demo_hwkey", "quantity": 1, "orderId": "ORD-992"}'
 
-# 4. Restock (+10) or check session status
-curl -X PATCH http://localhost:4200/api/v1/products/prod_solify_demo_hwkey \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: sk_solify_demo_hackathon_2026" \
-  -d '{"stockDelta": 10}'</div>
+              # 4. Restock (+10) or check session status
+              curl -X PATCH http://localhost:4200/api/v1/products/prod_solify_demo_hwkey \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: sk_solify_demo_hackathon_2026" \
+              -d '{"stockDelta": 10}'</div>
           </div>
 
           <div id="snippet-webhooks" class="hidden">
@@ -898,30 +912,30 @@ curl -X PATCH http://localhost:4200/api/v1/products/prod_solify_demo_hwkey \
             </div>
             <div class="code-block mono" id="embedWebhookCode" style="margin-top:6px;">import crypto from "node:crypto";
 
-// Events: checkout.session.{created,submitted,settled,expired}
-//         product.{stock_updated,out_of_stock}
-app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, res) =&gt; {
-  const sig = req.header("x-solify-signature") || "";
-  const parts = Object.fromEntries(sig.split(",").map((p) =&gt; p.split("=")));
-  const expected = crypto
-    .createHmac("sha256", process.env.SOLIFY_SECRET_KEY)
-    .update(`${parts.t}.${req.body.toString("utf8")}`)
-    .digest("hex");
+              // Events: checkout.session.{created,submitted,settled,expired}
+              // product.{stock_updated,out_of_stock}
+              app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, res) =&gt; {
+              const sig = req.header("x-solify-signature") || "";
+              const parts = Object.fromEntries(sig.split(",").map((p) =&gt; p.split("=")));
+              const expected = crypto
+              .createHmac("sha256", process.env.SOLIFY_SECRET_KEY)
+              .update(`${parts.t}.${req.body.toString("utf8")}`)
+              .digest("hex");
 
-  if (!parts.v1 || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
-    return res.status(401).send("Invalid signature");
-  }
+              if (!parts.v1 || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
+              return res.status(401).send("Invalid signature");
+              }
 
-  const { event, data } = JSON.parse(req.body.toString("utf8"));
-  if (event === "checkout.session.settled") {
-    // Fulfill order — USDC confirmed on Solana (data.session.metadata included)
-  } else if (event === "checkout.session.expired") {
-    // 15m window elapsed — reserved stock auto-released
-  } else if (event === "product.out_of_stock") {
-    // Mark item Sold Out in your storefront (data.product.id)
-  }
-  res.json({ received: true });
-});</div>
+              const { event, data } = JSON.parse(req.body.toString("utf8"));
+              if (event === "checkout.session.settled") {
+              // Fulfill order — USDC confirmed on Solana (data.session.metadata included)
+              } else if (event === "checkout.session.expired") {
+              // 15m window elapsed — reserved stock auto-released
+              } else if (event === "product.out_of_stock") {
+              // Mark item Sold Out in your storefront (data.product.id)
+              }
+              res.json({ received: true });
+              });</div>
           </div>
         </div>
 
@@ -979,12 +993,14 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
               <tr>
                 <td class="mono"><span class="tag green">POST</span> /api/v1/checkout/sessions</td>
                 <td class="mono">x-api-key (pk_ / sk_)</td>
-                <td>Create a 15-minute checkout session using <code class="mono">{ amountUsd, itemName }</code> or optional <code class="mono">{ productId, quantity }</code> + <code class="mono">metadata</code>.</td>
+                <td>Create a 15-minute checkout session using <code class="mono">{ amountUsd, itemName }</code> or
+                  optional <code class="mono">{ productId, quantity }</code> + <code class="mono">metadata</code>.</td>
               </tr>
               <tr>
                 <td class="mono"><span class="tag">GET</span> /api/v1/checkout/sessions/:id</td>
                 <td class="mono">Public</td>
-                <td>Fetch live session state (<code class="mono">open</code>, <code class="mono">submitted</code>, <code class="mono">settled</code>, <code class="mono">expired</code>) and payment receipt.</td>
+                <td>Fetch live session state (<code class="mono">open</code>, <code class="mono">submitted</code>, <code
+                    class="mono">settled</code>, <code class="mono">expired</code>) and payment receipt.</td>
               </tr>
               <tr>
                 <td class="mono"><span class="tag">GET</span> /api/v1/checkout/sessions/:id/events</td>
@@ -994,17 +1010,21 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
               <tr>
                 <td class="mono"><span class="tag green">POST</span> /api/v1/products</td>
                 <td class="mono">x-api-key (sk_)</td>
-                <td>Create a product with optional <code class="mono">stock</code> (<code class="mono">null</code> = unlimited), <code class="mono">sku</code>, and <code class="mono">maxPerOrder</code>.</td>
+                <td>Create a product with optional <code class="mono">stock</code> (<code class="mono">null</code> =
+                  unlimited), <code class="mono">sku</code>, and <code class="mono">maxPerOrder</code>.</td>
               </tr>
               <tr>
                 <td class="mono"><span class="tag">GET</span> /api/v1/products/:id</td>
                 <td class="mono">Public</td>
-                <td>Read product details + live <code class="mono">availableStock</code>, <code class="mono">reservedCount</code>, and <code class="mono">inStock</code>.</td>
+                <td>Read product details + live <code class="mono">availableStock</code>, <code
+                    class="mono">reservedCount</code>, and <code class="mono">inStock</code>.</td>
               </tr>
               <tr>
                 <td class="mono"><span class="tag">PATCH</span> /api/v1/products/:id</td>
                 <td class="mono">x-api-key (sk_)</td>
-                <td>Update price, set <code class="mono">stock</code> (or <code class="mono">null</code>), restock via <code class="mono">stockDelta</code>, or toggle <code class="mono">active</code>.</td>
+                <td>Update price, set <code class="mono">stock</code> (or <code class="mono">null</code>), restock via
+                  <code class="mono">stockDelta</code>, or toggle <code class="mono">active</code>.
+                </td>
               </tr>
               <tr>
                 <td class="mono"><span class="tag">DELETE</span> /api/v1/products/:id</td>

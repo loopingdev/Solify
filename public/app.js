@@ -7,6 +7,8 @@ const state = {
   selectedChainId: urlChainParam > 0 ? urlChainParam : 1, // Default to Ethereum Mainnet (1)
   presetTokens: [],
   trendingTokens: [],
+  ltTokens: [],
+  ltPage: 1,
   selectedTokenAddr: null,
   selectedTokenLabel: "",
   session: null,
@@ -539,7 +541,8 @@ async function loadChainTokensAndTrending() {
   $("primaryActionBtn").disabled = true;
   $("primaryActionBtn").textContent = "Finding best route...";
   setStatus("");
-  $("ltTableTitle").textContent = "Trending Tokens";
+  $("ltTableTitle").textContent = "Trending";
+  $("ltPaginationBar")?.classList.add("hidden");
   $("ltTableBody").innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">Loading CoinGecko Pro Onchain pools...</div>`;
 
   const [tokRes, cgRes] = await Promise.all([
@@ -593,15 +596,31 @@ function renderQuickTokenPills() {
   });
 }
 
-function renderLongTailTable(tokens) {
+const LT_PAGE_SIZE = 5;
+
+function renderLongTailTable(tokens, resetPage = true) {
   const body = $("ltTableBody");
-  if (!tokens || !tokens.length) {
+  const pagBar = $("ltPaginationBar");
+  if (tokens) {
+    state.ltTokens = tokens;
+    if (resetPage) state.ltPage = 1;
+  }
+  const list = state.ltTokens || [];
+  if (!list.length) {
     body.innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">No CoinGecko pools returned for this query. Choose a verified token above or paste a contract address.</div>`;
+    pagBar?.classList.add("hidden");
     return;
   }
 
-  body.innerHTML = tokens
-    .slice(0, 6)
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / LT_PAGE_SIZE));
+  if (state.ltPage > totalPages) state.ltPage = totalPages;
+  if (state.ltPage < 1) state.ltPage = 1;
+
+  const startIdx = (state.ltPage - 1) * LT_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + LT_PAGE_SIZE);
+
+  body.innerHTML = pageItems
     .map((t) => {
       const active = state.selectedTokenAddr?.toLowerCase() === t.address.toLowerCase();
       const chg =
@@ -627,6 +646,19 @@ function renderLongTailTable(tokens) {
       `;
     })
     .join("");
+
+  if (pagBar) {
+    if (total > LT_PAGE_SIZE) {
+      pagBar.classList.remove("hidden");
+      const endIdx = Math.min(startIdx + pageItems.length, total);
+      $("ltPageInfo").textContent = `Showing ${startIdx + 1}–${endIdx} of ${total}`;
+      $("ltPageNum").textContent = `${state.ltPage} / ${totalPages}`;
+      $("ltPrevBtn").disabled = state.ltPage <= 1;
+      $("ltNextBtn").disabled = state.ltPage >= totalPages;
+    } else {
+      pagBar.classList.add("hidden");
+    }
+  }
 
   body.querySelectorAll(".lt-row").forEach((row) => {
     row.addEventListener("click", () => {
@@ -2162,6 +2194,21 @@ document.querySelectorAll("[data-copy-target]").forEach((btn) => {
     btn.textContent = "Copied";
     setTimeout(() => (btn.textContent = orig), 1400);
   });
+});
+
+$("ltPrevBtn")?.addEventListener("click", () => {
+  if (state.ltPage > 1) {
+    state.ltPage -= 1;
+    renderLongTailTable(null, false);
+  }
+});
+
+$("ltNextBtn")?.addEventListener("click", () => {
+  const totalPages = Math.max(1, Math.ceil((state.ltTokens || []).length / LT_PAGE_SIZE));
+  if (state.ltPage < totalPages) {
+    state.ltPage += 1;
+    renderLongTailTable(null, false);
+  }
 });
 
 (async () => {
