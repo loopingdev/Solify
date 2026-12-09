@@ -18,4 +18,5 @@ export const config = {
   coingeckoApiKey: (process.env.COINGECKO_API_KEY || "").trim() || undefined,
   lifiApiKey: (process.env.LIFI_API_KEY || "").trim() || undefined,
   jupiterApiKey: (process.env.JUPITER_API_KEY || "").trim() || undefined,
+  solanaRpcUrl: (process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com").trim(),
 };

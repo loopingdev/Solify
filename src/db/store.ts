@@ -1,3 +1,4 @@
+import { Keypair } from "@solana/web3.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +29,8 @@ export interface CheckoutSession {
   amountUsd: number;
   amountUsdcAtomic: string;
   successUrl?: string;
+  solanaReference?: string;
+  webhookEventsSent?: string[];
   status: "open" | "submitted" | "settled" | "expired";
   payment?: {
     payChainId: number;
@@ -60,16 +63,31 @@ export interface PaymentLink {
   createdAt: string;
 }
 
+export interface WebhookDelivery {
+  id: string;
+  merchantId: string;
+  sessionId?: string;
+  event: string;
+  url: string;
+  ok: boolean;
+  statusCode?: number;
+  attempts: number;
+  durationMs: number;
+  error?: string;
+  createdAt: string;
+}
+
 interface DatabaseSchema {
   merchants: MerchantStore[];
   sessions: CheckoutSession[];
   paymentLinks?: PaymentLink[];
+  webhookDeliveries?: WebhookDelivery[];
 }
 
 export const DEFAULT_SESSION_TTL_MINUTES = 15;
 
 export class SolifyStoreDB {
-  private data: DatabaseSchema = { merchants: [], sessions: [], paymentLinks: [] };
+  private data: DatabaseSchema = { merchants: [], sessions: [], paymentLinks: [], webhookDeliveries: [] };
 
   constructor() {
     this.load();
@@ -86,6 +104,7 @@ export class SolifyStoreDB {
             merchants: parsed.merchants,
             sessions: parsed.sessions,
             paymentLinks: Array.isArray(parsed.paymentLinks) ? parsed.paymentLinks : [],
+            webhookDeliveries: Array.isArray(parsed.webhookDeliveries) ? parsed.webhookDeliveries : [],
           };
         }
       }
@@ -177,6 +196,15 @@ export class SolifyStoreDB {
     return m;
   }
 
+  public updateMerchantWebhook(merchantId: string, ownerWallet: string, webhookUrl?: string): MerchantStore | null {
+    const m = this.data.merchants.find((item) => item.id === merchantId);
+    if (!m) return null;
+    if ((m.ownerWallet || m.solanaSettlementWallet) !== ownerWallet.trim()) return null;
+    m.webhookUrl = webhookUrl?.trim() || undefined;
+    this.save();
+    return m;
+  }
+
   public listMerchantsPublic(): Array<Omit<MerchantStore, "secretKey">> {
     return this.data.merchants.map(({ secretKey: _sk, ...pub }) => pub);
   }
@@ -215,6 +243,8 @@ export class SolifyStoreDB {
       amountUsd: Number(input.amountUsd.toFixed(2)),
       amountUsdcAtomic: atomic,
       successUrl: input.successUrl?.trim() || undefined,
+      solanaReference: Keypair.generate().publicKey.toBase58(),
+      webhookEventsSent: [],
       status: "open",
       createdAt: new Date(now).toISOString(),
       expiresAt: new Date(now + ttlMinutes * 60 * 1000).toISOString(),
@@ -264,6 +294,84 @@ export class SolifyStoreDB {
     s.payment = payment;
     this.save();
     return s;
+  }
+
+  public listActiveSessions(): CheckoutSession[] {
+    return this.data.sessions.filter((s) => s.status === "open" || s.status === "submitted");
+  }
+
+  public markSessionExpired(sessionId: string): CheckoutSession | undefined {
+    const s = this.data.sessions.find((item) => item.id === sessionId);
+    if (!s || s.status !== "open") return undefined;
+    s.status = "expired";
+    this.save();
+    return s;
+  }
+
+  public markSessionSettled(
+    sessionId: string,
+    paymentPatch?: Partial<NonNullable<CheckoutSession["payment"]>>
+  ): CheckoutSession | undefined {
+    const s = this.data.sessions.find((item) => item.id === sessionId);
+    if (!s || s.status === "settled") return undefined;
+    const nowIso = new Date().toISOString();
+    s.status = "settled";
+    if (s.payment) {
+      s.payment = { ...s.payment, ...paymentPatch, settledAt: paymentPatch?.settledAt || nowIso };
+    } else if (paymentPatch && paymentPatch.txHash) {
+      s.payment = {
+        payChainId: paymentPatch.payChainId ?? 101,
+        payChainName: paymentPatch.payChainName ?? "Solana Mainnet",
+        payTokenSymbol: paymentPatch.payTokenSymbol ?? "USDC",
+        payTokenAddress: paymentPatch.payTokenAddress ?? SOLANA_USDC_MINT,
+        payAmountFormatted: paymentPatch.payAmountFormatted ?? s.amountUsd.toFixed(2),
+        routeLabel: paymentPatch.routeLabel ?? "Solana Pay QR (Direct SPL USDC)",
+        routeType: paymentPatch.routeType ?? "solana_direct_usdc",
+        txHash: paymentPatch.txHash,
+        buyerAddress: paymentPatch.buyerAddress ?? "solana-qr-payer",
+        submittedAt: paymentPatch.submittedAt ?? nowIso,
+        settledAt: paymentPatch.settledAt ?? nowIso,
+        explorerUrl: paymentPatch.explorerUrl ?? `https://solscan.io/tx/${paymentPatch.txHash}`,
+      };
+    }
+    this.save();
+    return s;
+  }
+
+  public hasWebhookEventBeenSent(sessionId: string, event: string): boolean {
+    const s = this.data.sessions.find((item) => item.id === sessionId);
+    return Boolean(s?.webhookEventsSent?.includes(event));
+  }
+
+  public markWebhookEventSent(sessionId: string, event: string): void {
+    const s = this.data.sessions.find((item) => item.id === sessionId);
+    if (!s) return;
+    if (!s.webhookEventsSent) s.webhookEventsSent = [];
+    if (!s.webhookEventsSent.includes(event)) {
+      s.webhookEventsSent.push(event);
+      this.save();
+    }
+  }
+
+  public recordWebhookDelivery(input: Omit<WebhookDelivery, "id" | "createdAt">): WebhookDelivery {
+    if (!this.data.webhookDeliveries) this.data.webhookDeliveries = [];
+    const delivery: WebhookDelivery = {
+      id: `whd_${crypto.randomBytes(6).toString("hex")}`,
+      ...input,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.webhookDeliveries.unshift(delivery);
+    if (this.data.webhookDeliveries.length > 300) {
+      this.data.webhookDeliveries = this.data.webhookDeliveries.slice(0, 300);
+    }
+    this.save();
+    return delivery;
+  }
+
+  public listWebhookDeliveries(merchantId: string, limit = 30): WebhookDelivery[] {
+    return (this.data.webhookDeliveries || [])
+      .filter((d) => d.merchantId === merchantId)
+      .slice(0, limit);
   }
 
   public createPaymentLink(

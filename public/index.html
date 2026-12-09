@@ -217,6 +217,13 @@
         <button type="button" class="btn sm primary" id="restartExpiredSessionBtn">Create New Session</button>
       </div>
 
+      <div id="sessionSettledBanner" class="alert ok hidden" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong>Payment Received &amp; Settled</strong> — <span id="sessionSettledDetail">USDC confirmed in merchant's Solana wallet.</span>
+        </div>
+        <a id="sessionSettledExplorer" href="#" target="_blank" rel="noreferrer" class="btn sm" style="text-decoration:none;">View Transaction ↗</a>
+      </div>
+
       <div class="checkout-shell">
         <!-- Left Pane: Merchant Order Summary & Live Route -->
         <aside class="panel">
@@ -386,6 +393,10 @@
               <span>1-Link Payment URLs</span>
               <span class="subnav-count mono" id="linksCountBadge">0</span>
             </button>
+            <button type="button" class="subnav-btn" data-merchant-sub="webhooks">
+              <span>Webhooks</span>
+              <span class="subnav-count mono" id="webhooksCountBadge">0</span>
+            </button>
             <button type="button" class="subnav-btn" data-merchant-sub="create">
               <span>+ New Store</span>
             </button>
@@ -520,7 +531,67 @@
           </div>
         </div>
 
-        <!-- SUB-VIEW 4: CREATE NEW STORE -->
+        <!-- SUB-VIEW 4: WEBHOOKS & EVENT DELIVERY -->
+        <div id="merchant-sub-webhooks" class="hidden">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Webhook Endpoint &amp; Events</h2>
+                <span class="tag green">HMAC-SHA256 Signed</span>
+              </div>
+              <p style="margin:0 0 12px;font-size:13px;color:var(--text-2);">
+                Solify sends signed POST events to your backend when a session is created, submitted, settled on Solana (including QR scans), or expired after 15 minutes.
+              </p>
+
+              <label class="section-label">Webhook Endpoint URL</label>
+              <div class="row">
+                <input class="input mono" id="webhookUrlInput" placeholder="https://yourstore.com/api/webhooks/solify" />
+                <button type="button" class="btn primary" id="saveWebhookBtn">Save</button>
+              </div>
+              <div class="row" style="margin-top:10px;">
+                <button type="button" class="btn sm" id="testWebhookBtn">Send Test Event</button>
+                <span id="webhookSaveStatus" style="font-size:12px;color:var(--text-2);"></span>
+              </div>
+
+              <div class="divider"></div>
+              <label class="section-label" style="margin-top:0;">Subscribed Events</label>
+              <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+                <span class="tag mono">checkout.session.created</span>
+                <span class="tag mono">checkout.session.submitted</span>
+                <span class="tag green mono">checkout.session.settled</span>
+                <span class="tag mono">checkout.session.expired</span>
+              </div>
+
+              <div class="row-between">
+                <label class="section-label" style="margin:0;">Verify Signature (Node.js)</label>
+                <button type="button" class="btn sm" data-copy-target="webhookVerifyCode">Copy</button>
+              </div>
+              <div class="code-block mono" id="webhookVerifyCode" style="margin-top:6px;">import crypto from "node:crypto";
+
+// Header: X-Solify-Signature: t=173...,v1=hex
+export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
+  const parts = Object.fromEntries(sigHeader.split(",").map((p) => p.split("=")));
+  const expected = crypto
+    .createHmac("sha256", secretKey)
+    .update(`${parts.t}.${rawBody}`)
+    .digest("hex");
+  return crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected));
+}</div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Recent Deliveries</h2>
+                <span class="tag">Auto-Retry (3x)</span>
+              </div>
+              <div id="webhookDeliveriesList" class="timeline">
+                <div style="color:var(--text-3);font-size:12px;">No webhook deliveries yet.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 5: CREATE NEW STORE -->
         <div id="merchant-sub-create" class="hidden">
           <div class="panel" style="max-width:580px;">
             <div class="panel-header">

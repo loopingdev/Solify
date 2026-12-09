@@ -77,6 +77,11 @@
       if (event.origin !== baseUrl) return;
       if (event.data?.type === "solify:payment_submitted") {
         if (typeof opts.onSuccess === "function") opts.onSuccess(event.data);
+      } else if (event.data?.type === "solify:payment_settled") {
+        if (typeof opts.onSettled === "function") opts.onSettled(event.data);
+        else if (typeof opts.onSuccess === "function") opts.onSuccess(event.data);
+      } else if (event.data?.type === "solify:session_expired") {
+        if (typeof opts.onExpired === "function") opts.onExpired(event.data);
       }
     };
     window.addEventListener("message", onMessage);

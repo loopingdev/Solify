@@ -8,6 +8,7 @@ import { config, SOLANA_CHAIN_ID, SOLANA_USDC_MINT } from "./config.js";
 import { SolifyStoreDB } from "./db/store.js";
 import { SolanaWalletAuth } from "./services/auth.js";
 import { isValidSolanaWallet, SolifyPaymentService } from "./services/solify.js";
+import { WebhookAndSettlementService } from "./services/webhooks.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "../public");
@@ -19,6 +20,8 @@ app.use(express.json({ limit: "2mb" }));
 const db = new SolifyStoreDB();
 const solify = new SolifyPaymentService();
 const walletAuth = new SolanaWalletAuth();
+const webhooks = new WebhookAndSettlementService(db, solify);
+webhooks.startWatcher(12_000);
 
 function extractApiKey(req: Request): string {
   const header = req.header("x-api-key") || req.header("authorization") || "";
@@ -262,6 +265,7 @@ app.get("/api/v1/merchants/mine", (req: Request, res: Response) => {
       },
       paymentLinks,
       sessions,
+      webhookDeliveries: db.listWebhookDeliveries(m.id, 25),
     };
   });
 
@@ -278,6 +282,46 @@ app.post("/api/v1/merchants/:merchantId/rotate-keys", (req: Request, res: Respon
     return res.status(404).json({ error: "Store not found or not owned by this Solana wallet." });
   }
   return res.json({ merchant: rotated });
+});
+
+app.put("/api/v1/merchants/:merchantId/webhook", (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({ error: "Solana wallet authentication required." });
+  }
+  const rawUrl = typeof req.body?.webhookUrl === "string" ? req.body.webhookUrl.trim() : "";
+  if (rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        return res.status(400).json({ error: "Webhook URL must start with https:// or http://" });
+      }
+    } catch {
+      return res.status(400).json({ error: "Invalid webhook URL format." });
+    }
+  }
+  const updated = db.updateMerchantWebhook(String(req.params.merchantId), ownerWallet, rawUrl || undefined);
+  if (!updated) {
+    return res.status(404).json({ error: "Store not found or not owned by this Solana wallet." });
+  }
+  return res.json({ merchant: updated });
+});
+
+app.post("/api/v1/merchants/:merchantId/webhooks/test", async (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({ error: "Solana wallet authentication required." });
+  }
+  const merchant = db.findMerchantById(String(req.params.merchantId));
+  if (!merchant || (merchant.ownerWallet || merchant.solanaSettlementWallet) !== ownerWallet) {
+    return res.status(404).json({ error: "Store not found or not owned by this Solana wallet." });
+  }
+  try {
+    const delivery = await webhooks.sendTestWebhook(merchant);
+    return res.json({ delivery });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || "Failed to send test webhook" });
+  }
 });
 
 app.get("/api/v1/merchants", (_req: Request, res: Response) => {
@@ -339,6 +383,7 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
   }
 
   const session = db.createSession(merchant, parsed.data);
+  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   return res.status(201).json({
     sessionId: session.id,
     checkoutUrl: `${config.publicBaseUrl}/checkout/${session.id}`,
@@ -351,6 +396,33 @@ app.get("/api/v1/checkout/sessions/:sessionId", (req: Request, res: Response) =>
   const session = db.getSession(String(req.params.sessionId));
   if (!session) return res.status(404).json({ error: "Checkout session not found" });
   return res.json({ session });
+});
+
+// --- Real-Time Session Events Stream (SSE for QR Settlement & 15m Expiry) ---
+app.get("/api/v1/checkout/sessions/:sessionId/events", (req: Request, res: Response) => {
+  const session = db.getSession(String(req.params.sessionId));
+  if (!session) return res.status(404).json({ error: "Checkout session not found" });
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders?.();
+
+  // Send immediate snapshot
+  res.write(`data: ${JSON.stringify({ event: `checkout.session.${session.status}`, session })}\n\n`);
+
+  const unsubscribe = webhooks.subscribeSession(session.id, (payload) => {
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  });
+
+  const keepAlive = setInterval(() => {
+    res.write(`: ping\n\n`);
+  }, 20_000);
+
+  req.on("close", () => {
+    clearInterval(keepAlive);
+    unsubscribe();
+  });
 });
 
 const quoteSchema = z.object({
@@ -443,14 +515,12 @@ app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, re
     explorerUrl,
   });
 
-  // Fire optional merchant webhook asynchronously
-  const merchant = db.findMerchantById(session.merchantId);
-  if (merchant?.webhookUrl) {
-    fetch(merchant.webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event: "checkout.payment_submitted", session: updated }),
-    }).catch(() => {});
+  // Fire signed merchant webhook & push live SSE update
+  if (updated) {
+    webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => {});
+    if (status === "settled") {
+      webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => {});
+    }
   }
 
   return res.json({ session: updated });

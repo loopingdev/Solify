@@ -23,6 +23,7 @@ const state = {
   quoteSecondsLeft: 0,
   quoteLockedAt: 0,
   sessionTimerId: null,
+  sessionEventSource: null,
   autoRefreshTimerId: null,
   autoRefreshCountdown: 10,
   quoteSeq: 0,
@@ -193,6 +194,88 @@ function stopSessionExpiryTimer() {
   }
 }
 
+function stopSessionEventStream() {
+  if (state.sessionEventSource) {
+    state.sessionEventSource.close();
+    state.sessionEventSource = null;
+  }
+}
+
+function handleSessionSettled(session) {
+  stopSessionExpiryTimer();
+  stopAutoRefresh();
+  stopQuoteCountdown();
+  state.session = session;
+  $("sessionExpiredBanner")?.classList.add("hidden");
+  const settledBanner = $("sessionSettledBanner");
+  if (settledBanner) settledBanner.classList.remove("hidden");
+  const detailEl = $("sessionSettledDetail");
+  if (detailEl) {
+    const txShort = session.payment?.txHash ? ` (${shortAddr(session.payment.txHash)})` : "";
+    detailEl.textContent = `$${Number(session.amountUsd).toFixed(2)} USDC confirmed in merchant's Solana wallet${txShort}.`;
+  }
+  const expLink = $("sessionSettledExplorer");
+  if (expLink) {
+    if (session.payment?.explorerUrl) {
+      expLink.href = session.payment.explorerUrl;
+      expLink.classList.remove("hidden");
+    } else {
+      expLink.classList.add("hidden");
+    }
+  }
+  const lbl = $("sessionExpiresLabel");
+  if (lbl) {
+    lbl.textContent = "Settled";
+    lbl.style.color = "var(--accent)";
+  }
+  const btn = $("primaryActionBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Payment Settled (Solana USDC)";
+  }
+  setPayModalStatus(`Payment confirmed! $${Number(session.amountUsd).toFixed(2)} USDC settled on Solana.`, "ok");
+
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage(
+      {
+        type: "solify:payment_settled",
+        sessionId: session.id,
+        txHash: session.payment?.txHash,
+        amountUsd: session.amountUsd,
+      },
+      "*"
+    );
+  }
+
+  if (session.successUrl) {
+    setTimeout(() => {
+      window.location.href = session.successUrl;
+    }, 2500);
+  }
+}
+
+function subscribeToSessionEvents(sessionId) {
+  stopSessionEventStream();
+  if (!sessionId || typeof EventSource === "undefined") return;
+  const es = new EventSource(`/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}/events`);
+  es.onmessage = (evt) => {
+    try {
+      const msg = JSON.parse(evt.data);
+      if (!msg?.session) return;
+      if (msg.session.status === "settled") {
+        handleSessionSettled(msg.session);
+        stopSessionEventStream();
+      } else if (msg.session.status === "expired") {
+        handleSessionExpired();
+        stopSessionEventStream();
+      }
+    } catch {
+      // ignore malformed SSE heartbeat
+    }
+  };
+  state.sessionEventSource = es;
+}
+
 function handleSessionExpired() {
   stopSessionExpiryTimer();
   stopAutoRefresh();
@@ -212,6 +295,9 @@ function handleSessionExpired() {
   const autoLbl = $("autoRefreshLabel");
   if (autoLbl) autoLbl.textContent = "Session expired after 15 minutes";
   closePaymentInvoiceModal();
+  if (window.parent && window.parent !== window && state.session) {
+    window.parent.postMessage({ type: "solify:session_expired", sessionId: state.session.id }, "*");
+  }
 }
 
 function startSessionExpiryTimer() {
@@ -265,7 +351,13 @@ function renderSessionHeader() {
   $("merchantWalletLabel").textContent = shortAddr(s.solanaSettlementWallet);
   $("merchantWalletLabel").title = s.solanaSettlementWallet;
   $("sessionIdLabel").textContent = s.id;
-  startSessionExpiryTimer();
+  $("sessionSettledBanner")?.classList.add("hidden");
+  if (s.status === "settled") {
+    handleSessionSettled(s);
+  } else {
+    startSessionExpiryTimer();
+    subscribeToSessionEvents(s.id);
+  }
 }
 
 async function loadChains() {
@@ -1030,7 +1122,7 @@ function switchMerchantSubTab(subName) {
   document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
     b.classList.toggle("active", b.dataset.merchantSub === subName);
   });
-  ["overview", "orders", "links", "create"].forEach((s) => {
+  ["overview", "orders", "links", "webhooks", "create"].forEach((s) => {
     $(`merchant-sub-${s}`)?.classList.toggle("hidden", s !== subName);
   });
 }
@@ -1108,6 +1200,33 @@ function renderActiveOwnedStore() {
   $("statSessions").textContent = store.stats.totalSessions;
   if ($("ordersCountBadge")) $("ordersCountBadge").textContent = String((store.sessions || []).length);
   if ($("linksCountBadge")) $("linksCountBadge").textContent = String((store.paymentLinks || []).length);
+  if ($("webhooksCountBadge")) $("webhooksCountBadge").textContent = String((store.webhookDeliveries || []).length);
+  if ($("webhookUrlInput")) $("webhookUrlInput").value = store.webhookUrl || "";
+  if ($("webhookSaveStatus")) $("webhookSaveStatus").textContent = "";
+
+  const whList = $("webhookDeliveriesList");
+  if (whList) {
+    const deliveries = store.webhookDeliveries || [];
+    whList.innerHTML = deliveries.length
+      ? deliveries
+          .map(
+            (d) => `
+            <div class="timeline-step" style="justify-content:space-between;align-items:center;">
+              <div style="min-width:0;">
+                <div class="step-title mono" style="font-size:12px;">
+                  ${escapeHtml(d.event)}
+                  <span class="tag ${d.ok ? "green" : ""}" style="${d.ok ? "" : "color:var(--danger);border-color:rgba(239,68,68,0.3);"}">${d.ok ? `HTTP ${d.statusCode}` : escapeHtml(d.error || "Failed")}</span>
+                </div>
+                <div class="step-desc mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  ${escapeHtml(d.url)} · ${d.attempts}x · ${d.durationMs}ms · ${new Date(d.createdAt).toLocaleTimeString()}
+                </div>
+              </div>
+            </div>
+          `
+          )
+          .join("")
+      : `<div style="color:var(--text-3);font-size:12px;">No webhook deliveries yet. Save an endpoint URL and click "Send Test Event".</div>`;
+  }
   $("activePubKey").textContent = store.publishableKey;
   $("activeSecKey").textContent = state.revealSecret
     ? store.secretKey
@@ -1461,6 +1580,9 @@ function updateQrAndCopyPanel(q, payDisplay) {
     if (!isNativeToken && q.payToken.address) {
       params.set("spl-token", q.payToken.address);
     }
+    if (state.session?.solanaReference) {
+      params.set("reference", state.session.solanaReference);
+    }
     qrPayload = `solana:${targetAddress}?${params.toString()}`;
   } else if (targetAddress) {
     // EIP-681 standard supported by MetaMask, Trust Wallet, OKX, Rainbow, Coinbase Wallet
@@ -1668,6 +1790,51 @@ $("rotateKeysBtn").addEventListener("click", async () => {
   });
   if (res.ok) {
     await loadOwnedStores();
+  }
+});
+
+$("saveWebhookBtn")?.addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store || !state.authToken) return;
+  const statusEl = $("webhookSaveStatus");
+  const webhookUrl = $("webhookUrlInput").value.trim();
+  statusEl.textContent = "Saving...";
+  const res = await fetch(`/api/v1/merchants/${encodeURIComponent(store.id)}/webhook`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${state.authToken}`,
+    },
+    body: JSON.stringify({ webhookUrl }),
+  });
+  const data = await res.json();
+  if (res.ok) {
+    await loadOwnedStores();
+    if ($("webhookSaveStatus")) $("webhookSaveStatus").textContent = webhookUrl ? "Webhook URL saved." : "Webhook URL cleared.";
+  } else {
+    statusEl.textContent = data.error || "Failed to save webhook URL";
+  }
+});
+
+$("testWebhookBtn")?.addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store || !state.authToken) return;
+  const statusEl = $("webhookSaveStatus");
+  statusEl.textContent = "Sending signed test event...";
+  const res = await fetch(`/api/v1/merchants/${encodeURIComponent(store.id)}/webhooks/test`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${state.authToken}` },
+  });
+  const data = await res.json();
+  if (res.ok && data.delivery) {
+    await loadOwnedStores();
+    if ($("webhookSaveStatus")) {
+      $("webhookSaveStatus").textContent = data.delivery.ok
+        ? `Delivered (HTTP ${data.delivery.statusCode}, ${data.delivery.durationMs}ms)`
+        : `Failed: ${data.delivery.error || "Check endpoint"}`;
+    }
+  } else {
+    statusEl.textContent = data.error || "Could not send test webhook";
   }
 });
 
