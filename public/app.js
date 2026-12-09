@@ -1432,38 +1432,72 @@ async function executeWalletPayment() {
 
 function updateQrAndCopyPanel(q, payDisplay) {
   const checkoutUrl = `${window.location.origin}/checkout/${encodeURIComponent(state.session.id)}?chain=${q.payChain.chainId}`;
-  const isDirectSolanaUsdc = q.routeType === "solana_direct_usdc";
+  const isSolana = q.payChain.vm === "solana";
+  const isNativeToken =
+    Boolean(q.payToken.isNative) ||
+    /^0x(0{40}|e{40})$/i.test(q.payToken.address || "") ||
+    q.payToken.address === "So11111111111111111111111111111111111111112" ||
+    q.payToken.address === "11111111111111111111111111111111";
 
-  // 1. QR payload: Solana Pay URI for direct Solana USDC, or hosted mobile checkout URL for cross-chain / swaps
-  const qrPayload = isDirectSolanaUsdc
-    ? `solana:${q.settlement.merchantWallet}?amount=${q.settlement.targetUsdcFormatted}&spl-token=${q.settlement.tokenMint}&label=${encodeURIComponent(state.session.merchantName)}&message=${encodeURIComponent(state.session.itemName)}`
-    : checkoutUrl;
+  const targetAddress = isSolana
+    ? q.settlement.merchantWallet
+    : q.execution.preSwap?.transaction?.to ||
+      q.execution.evmTransaction?.to ||
+      q.execution.hops?.[0]?.transactionRequest?.to ||
+      "";
+
+  // 1. Standard Wallet Payment URI QR (pre-fills recipient address, chain, token & exact amount)
+  let qrPayload = checkoutUrl;
+  if (isSolana) {
+    const solAmt =
+      q.routeType === "solana_direct_usdc"
+        ? q.settlement.targetUsdcFormatted
+        : q.estimatedPayAmountFormatted;
+    const params = new URLSearchParams({
+      amount: String(solAmt),
+      label: state.session.merchantName,
+      message: state.session.itemName,
+    });
+    if (!isNativeToken && q.payToken.address) {
+      params.set("spl-token", q.payToken.address);
+    }
+    qrPayload = `solana:${targetAddress}?${params.toString()}`;
+  } else if (targetAddress) {
+    // EIP-681 standard supported by MetaMask, Trust Wallet, OKX, Rainbow, Coinbase Wallet
+    if (isNativeToken) {
+      qrPayload = `ethereum:${targetAddress}@${q.payChain.chainId}?value=${q.estimatedPayAmountAtomic}`;
+    } else {
+      qrPayload = `ethereum:${q.payToken.address}@${q.payChain.chainId}/transfer?address=${targetAddress}&uint256=${q.estimatedPayAmountAtomic}`;
+    }
+  }
 
   $("checkoutQrImg").src = `/api/v1/qr?text=${encodeURIComponent(qrPayload)}`;
-  $("qrCaptionTitle").textContent = isDirectSolanaUsdc
-    ? "Solana Pay QR Code (USDC)"
-    : `Scan to Pay from ${q.payChain.name}`;
-  $("qrCaptionSub").textContent = isDirectSolanaUsdc
-    ? "Scan with Phantom, Solflare, or Backpack mobile to send USDC directly."
-    : `Scan with your mobile wallet browser to execute ${q.payToken.symbol} -> Solana USDC automatically.`;
+  $("qrCaptionTitle").textContent = isSolana
+    ? `Solana Pay QR (${q.payToken.symbol})`
+    : `${q.payChain.name} Payment QR (${q.payToken.symbol})`;
+  $("qrCaptionSub").textContent = isSolana
+    ? `Scan with Phantom, Solflare, or Backpack to auto-fill recipient & exact ${payDisplay}.`
+    : `Scan with MetaMask, Trust, OKX, or Rainbow to auto-fill address & exact ${payDisplay}.`;
+  const previewEl = $("qrPayloadPreview");
+  if (previewEl) {
+    previewEl.textContent = targetAddress
+      ? `${payDisplay}  →  ${shortAddr(targetAddress)}`
+      : checkoutUrl;
+    previewEl.title = qrPayload;
+  }
 
   // 2. Copy address & exact amount
-  const targetAddress =
-    q.payChain.vm === "solana"
-      ? q.settlement.merchantWallet
-      : q.execution.evmTransaction?.to || q.settlement.merchantWallet;
-  $("copyAddrLabel").textContent =
-    q.payChain.vm === "solana"
-      ? "Merchant Solana USDC Wallet"
-      : `${q.payChain.name} Route Contract / Settlement`;
-  $("copyPayAddress").textContent = targetAddress;
+  $("copyAddrLabel").textContent = isSolana
+    ? "Merchant Solana Wallet"
+    : `${q.payChain.name} Route Contract / Settlement`;
+  $("copyPayAddress").textContent = targetAddress || q.settlement.merchantWallet;
   $("copyPayAmount").textContent = payDisplay;
 
   // 3. Network-aware Mobile Wallet Deep Link
   const deepLinkEl = $("mobileWalletDeepLink");
-  if (q.payChain.vm === "solana") {
-    deepLinkEl.href = `https://phantom.app/ul/browse/${encodeURIComponent(checkoutUrl)}`;
-    deepLinkEl.textContent = "Open in Phantom Mobile ↗";
+  if (isSolana) {
+    deepLinkEl.href = qrPayload;
+    deepLinkEl.textContent = `Pay ${payDisplay} in Solana Wallet ↗`;
   } else {
     const bareUrl = checkoutUrl.replace(/^https?:\/\//, "");
     deepLinkEl.href = `https://metamask.app.link/dapp/${bareUrl}`;

@@ -727,9 +727,10 @@ export function PayButton() {
           <img id="checkoutQrImg" alt="Solify Payment QR Code" />
         </div>
         <div style="font-size:12.5px;font-weight:600;color:var(--text);" id="qrCaptionTitle">Scan with Mobile Wallet</div>
-        <div style="font-size:11.5px;color:var(--text-3);max-width:300px;" id="qrCaptionSub">
-          Scan using Phantom, Solflare, MetaMask, or OKX mobile wallet to complete payment at the current locked rate.
+        <div style="font-size:11.5px;color:var(--text-3);max-width:320px;" id="qrCaptionSub">
+          Scan using Phantom, Solflare, MetaMask, or OKX mobile wallet to pre-fill the payment address and exact amount.
         </div>
+        <div class="mono" id="qrPayloadPreview" style="font-size:11px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:100%;word-break:break-all;text-align:center;"></div>
       </div>
 
       <!-- Mode 3: Copy Address / Exact Amount / Mobile Deep Link -->
