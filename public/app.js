@@ -199,8 +199,20 @@ function renderChainAvatar(chain) {
 async function initSession() {
   const isEmbed = window.location.search.includes("embed=1");
   if (isEmbed) {
+    document.documentElement.classList.add("embed-mode");
+    document.body.classList.add("embed-mode");
     $("topbar").classList.add("hidden");
-    document.querySelector(".main").style.paddingTop = "16px";
+    const reportHeight = () => {
+      if (window.parent && window.parent !== window) {
+        const mainEl = document.querySelector(".main");
+        const h = mainEl ? Math.ceil(mainEl.getBoundingClientRect().height + 24) : document.body.scrollHeight;
+        window.parent.postMessage({ type: "solify:resize", height: h }, "*");
+      }
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(reportHeight).observe(document.body);
+    }
+    setTimeout(reportHeight, 120);
   }
 
   // 1a. Unique 1-Link Customer Session (/pay/lnk_.../cs_...)

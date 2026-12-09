@@ -78,7 +78,7 @@
 
     const modal = document.createElement("div");
     modal.style.cssText =
-      "position:relative;width:100%;max-width:960px;height:min(90vh,760px);background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);";
+      "position:relative;width:100%;max-width:1060px;height:min(92vh,760px);max-height:92vh;background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);transition:height 0.16s ease;";
 
     const close = () => {
       window.removeEventListener("message", onMessage);
@@ -88,6 +88,11 @@
 
     const onMessage = (event) => {
       if (event.origin !== baseUrl) return;
+      if (event.data?.type === "solify:resize" && Number(event.data.height) > 200) {
+        const maxPx = Math.floor(window.innerHeight * 0.92);
+        modal.style.height = `${Math.min(Math.ceil(event.data.height), maxPx)}px`;
+        return;
+      }
       if (event.data?.type === "solify:payment_submitted") {
         if (typeof opts.onSuccess === "function") opts.onSuccess(event.data);
       } else if (event.data?.type === "solify:payment_settled") {
@@ -111,7 +116,8 @@
 
     const iframe = document.createElement("iframe");
     iframe.src = `${data.checkoutUrl}?${query.toString()}`;
-    iframe.style.cssText = "width:100%;height:100%;border:0;background:#09090b;";
+    iframe.setAttribute("scrolling", "no");
+    iframe.style.cssText = "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;";
 
     modal.appendChild(closeBtn);
     modal.appendChild(iframe);

@@ -1030,6 +1030,29 @@ html, body {
 .tok-fn      { color: #a5d6ff; }
 .tok-punct   { color: #8b949e; }
 
+/* Embedded Checkout Mode (?embed=1) — Compact & Zero Scrollbars */
+html.embed-mode,
+body.embed-mode {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html.embed-mode::-webkit-scrollbar,
+body.embed-mode::-webkit-scrollbar,
+body.embed-mode *::-webkit-scrollbar {
+  display: none;
+}
+body.embed-mode .main {
+  padding: 16px 18px 18px !important;
+}
+body.embed-mode .panel {
+  padding: 16px;
+}
+body.embed-mode .lt-table {
+  max-height: 210px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
 /* Single Payment Invoice Modal with Rate Lock Countdown */
 .pay-modal-card {
   width: 100%;
