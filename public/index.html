@@ -356,19 +356,158 @@
 
       <!-- Unlocked Merchant Dashboard -->
       <div id="merchantConsoleUnlocked" class="hidden">
-        <div class="panel" style="margin-bottom:18px;padding:14px 18px;">
+        <!-- Merchant Context Header -->
+        <div class="panel" style="margin-bottom:16px;padding:14px 18px;">
           <div class="row-between" style="flex-wrap:wrap;">
-            <div class="row">
+            <div class="row" style="flex-wrap:wrap;">
               <span class="dot-live"></span>
-              <span style="font-size:13px;color:var(--text-2);">Authenticated Merchant Wallet:</span>
+              <span style="font-size:13px;color:var(--text-2);">Merchant Wallet:</span>
               <span class="mono" style="font-size:13px;font-weight:600;" id="merchantAuthWalletLabel">-</span>
+              <span class="brand-divider"></span>
+              <label for="ownedStoreSelect" style="font-size:12px;color:var(--text-3);margin:0;">Active Store:</label>
+              <select class="input" id="ownedStoreSelect" style="width:auto;min-width:180px;padding:5px 10px;font-size:12.5px;"></select>
             </div>
             <button type="button" class="btn sm" id="merchantSignOutBtn">Disconnect</button>
           </div>
         </div>
 
-        <div class="grid-2">
+        <!-- Merchant Console Sub-Menu -->
+        <div class="subnav" role="tablist" aria-label="Merchant Console Sections">
+          <button type="button" class="subnav-btn active" data-merchant-sub="overview">
+            <span>Overview &amp; API Keys</span>
+          </button>
+          <button type="button" class="subnav-btn" data-merchant-sub="orders">
+            <span>Recent Orders</span>
+            <span class="subnav-count mono" id="ordersCountBadge">0</span>
+          </button>
+          <button type="button" class="subnav-btn" data-merchant-sub="links">
+            <span>1-Link Payment URLs</span>
+            <span class="subnav-count mono" id="linksCountBadge">0</span>
+          </button>
+          <button type="button" class="subnav-btn" data-merchant-sub="create">
+            <span>+ New Store</span>
+          </button>
+        </div>
+
+        <!-- Empty State (if wallet has no stores yet) -->
+        <div id="noOwnedStoresBox" class="panel hidden" style="margin-bottom:18px;">
+          <div class="row-between" style="flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:15px;">Create your first Solify store</h3>
+              <div style="font-size:13px;color:var(--text-2);">
+                No stores found for this Solana wallet yet. Set up your store to issue API keys and 1-Link payment URLs.
+              </div>
+            </div>
+            <button type="button" class="btn primary" id="emptyCreateStoreBtn">+ Create Store</button>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 1: OVERVIEW & API KEYS -->
+        <div id="merchant-sub-overview">
+          <div id="ownedStoreDetails" class="hidden">
+            <div class="kpi-row">
+              <div class="kpi-card"><strong class="num" id="statOrders">0</strong><span>Paid Orders</span></div>
+              <div class="kpi-card"><strong class="num pos" id="statUsdc">$0.00</strong><span>Settled Solana USDC</span></div>
+              <div class="kpi-card"><strong class="num" id="statSessions">0</strong><span>Total Checkout Sessions</span></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Store API Keys</h2>
+                <span class="tag green">Solana USDC Settlement</span>
+              </div>
+
+              <div class="row-between">
+                <label class="section-label" style="margin:0;">Publishable Key (Frontend Embed &amp; Checkout)</label>
+                <button type="button" class="btn sm" data-copy-target="activePubKey">Copy</button>
+              </div>
+              <div class="code-block mono" id="activePubKey" style="margin-top:6px;"></div>
+
+              <div class="row-between" style="margin-top:16px;">
+                <label class="section-label" style="margin:0;">Secret Key (Server REST API)</label>
+                <div class="row">
+                  <button type="button" class="btn sm" id="toggleSecretBtn">Reveal</button>
+                  <button type="button" class="btn sm" id="copySecretBtn">Copy</button>
+                  <button type="button" class="btn sm" id="rotateKeysBtn">Rotate Keys</button>
+                </div>
+              </div>
+              <div class="code-block mono" id="activeSecKey" style="margin-top:6px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 2: RECENT ORDERS -->
+        <div id="merchant-sub-orders" class="hidden">
           <div class="panel">
+            <div class="panel-header" style="flex-wrap:wrap;">
+              <div>
+                <h2 class="panel-title">Recent Orders &amp; Checkout Sessions</h2>
+                <div style="font-size:12px;color:var(--text-3);margin-top:2px;">
+                  Every payment settles directly into your store's Solana USDC wallet.
+                </div>
+              </div>
+              <div class="filter-pills" id="orderFilterPills">
+                <button type="button" class="filter-pill active" data-order-filter="all">All</button>
+                <button type="button" class="filter-pill" data-order-filter="settled">Settled</button>
+                <button type="button" class="filter-pill" data-order-filter="submitted">Submitted</button>
+                <button type="button" class="filter-pill" data-order-filter="open">Open</button>
+              </div>
+            </div>
+
+            <div class="orders-table-wrap">
+              <table class="orders-table">
+                <thead>
+                  <tr>
+                    <th>Item / Order</th>
+                    <th>Session ID</th>
+                    <th>Settlement</th>
+                    <th>Payment Route</th>
+                    <th>Status</th>
+                    <th style="text-align:right;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="recentSessionsList">
+                  <tr><td colspan="6" style="color:var(--text-3);text-align:center;padding:24px;">No orders yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 3: 1-LINK PAYMENT URLS -->
+        <div id="merchant-sub-links" class="hidden">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Create Reusable 1-Link URL</h2>
+                <span class="tag">Stripe Payment Link Style</span>
+              </div>
+              <p style="margin:0 0 12px;font-size:13px;color:var(--text-2);">
+                Generate a permanent checkout link you can share in bios, invoices, or emails. Unlimited buyers can pay from 50+ chains.
+              </p>
+              <label class="section-label">Product or Invoice Title</label>
+              <input class="input" id="quickItemName" value="Pro Annual License" placeholder="e.g. Consulting Retainer" />
+
+              <label class="section-label">Amount (USD — Settled in Solana USDC)</label>
+              <input class="input num" id="quickAmountUsd" type="number" step="0.01" value="25" />
+
+              <button type="button" class="btn primary" id="quickCreateSessionBtn" style="width:100%;margin-top:16px;height:40px;">
+                Create 1-Link Payment URL
+              </button>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Active 1-Link Payment URLs</h2>
+              </div>
+              <div id="paymentLinksList" class="timeline"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 4: CREATE NEW STORE -->
+        <div id="merchant-sub-create" class="hidden">
+          <div class="panel" style="max-width:580px;">
             <div class="panel-header">
               <h2 class="panel-title">Create Merchant Store</h2>
               <span class="tag green">Solana USDC</span>
@@ -395,54 +534,6 @@
               </button>
             </form>
             <div id="merchantFormError" class="alert error hidden"></div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-header">
-              <h2 class="panel-title">Your Stores &amp; API Keys</h2>
-              <select class="input" id="ownedStoreSelect" style="width:auto;max-width:210px;padding:5px 10px;font-size:12px;"></select>
-            </div>
-
-            <div id="noOwnedStoresBox" class="alert" style="margin-top:0;">
-              You haven't created a store with this Solana wallet yet. Fill out the form on the left to create your first store and generate API keys.
-            </div>
-
-            <div id="ownedStoreDetails" class="hidden">
-              <div class="kpi-row">
-                <div class="kpi-card"><strong class="num" id="statOrders">0</strong><span>Paid Orders</span></div>
-                <div class="kpi-card"><strong class="num pos" id="statUsdc">$0.00</strong><span>Settled USDC</span></div>
-                <div class="kpi-card"><strong class="num" id="statSessions">0</strong><span>Sessions</span></div>
-              </div>
-
-              <div class="row-between">
-                <label class="section-label" style="margin:0;">Publishable Key (Frontend Embed)</label>
-                <button type="button" class="btn sm" data-copy-target="activePubKey">Copy</button>
-              </div>
-              <div class="code-block mono" id="activePubKey" style="margin-top:5px;"></div>
-
-              <div class="row-between" style="margin-top:12px;">
-                <label class="section-label" style="margin:0;">Secret Key (Server REST API)</label>
-                <div class="row">
-                  <button type="button" class="btn sm" id="toggleSecretBtn">Reveal</button>
-                  <button type="button" class="btn sm" id="copySecretBtn">Copy</button>
-                  <button type="button" class="btn sm" id="rotateKeysBtn">Rotate</button>
-                </div>
-              </div>
-              <div class="code-block mono" id="activeSecKey" style="margin-top:5px;"></div>
-
-              <label class="section-label" style="margin-top:14px;">Create Reusable 1-Link Payment URL (Stripe Payment Link Style)</label>
-              <div class="row">
-                <input class="input" id="quickItemName" value="Pro Annual License" style="flex:2;" placeholder="Product or invoice title" />
-                <input class="input num" id="quickAmountUsd" type="number" step="0.01" value="25" style="width:96px;" />
-                <button type="button" class="btn primary" id="quickCreateSessionBtn">Create 1-Link</button>
-              </div>
-
-              <label class="section-label" style="margin-top:16px;">Your Active 1-Link Payment URLs</label>
-              <div id="paymentLinksList" class="timeline"></div>
-
-              <label class="section-label" style="margin-top:16px;">Recent Checkout Sessions</label>
-              <div id="recentSessionsList" class="timeline"></div>
-            </div>
           </div>
         </div>
       </div>

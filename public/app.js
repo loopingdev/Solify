@@ -25,6 +25,8 @@ const state = {
   autoRefreshTimerId: null,
   autoRefreshCountdown: 10,
   quoteSeq: 0,
+  merchantSubTab: "overview",
+  orderFilter: "all",
 };
 
 const QUOTE_LOCK_SECONDS = 60;
@@ -941,6 +943,55 @@ async function loadOwnedStores() {
   renderActiveOwnedStore();
 }
 
+function switchMerchantSubTab(subName) {
+  state.merchantSubTab = subName;
+  document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.merchantSub === subName);
+  });
+  ["overview", "orders", "links", "create"].forEach((s) => {
+    $(`merchant-sub-${s}`)?.classList.toggle("hidden", s !== subName);
+  });
+}
+
+function renderOrdersTable(sessions) {
+  const tbody = $("recentSessionsList");
+  if (!tbody) return;
+  const filtered = (sessions || []).filter((s) =>
+    state.orderFilter === "all" ? true : s.status === state.orderFilter
+  );
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text-3);text-align:center;padding:24px;">No ${state.orderFilter === "all" ? "" : state.orderFilter + " "}orders for this store yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((s) => {
+      const p = s.payment;
+      const statusClass = s.status === "settled" || s.status === "submitted" ? "green" : "";
+      const routeCell = p
+        ? `<div style="font-weight:500;">${escapeHtml(p.payChainName)} · ${escapeHtml(p.payTokenSymbol)}</div><div style="font-size:11px;color:var(--text-3);">${escapeHtml(p.routeLabel)}</div>`
+        : `<span style="color:var(--text-3);">Awaiting payment</span>`;
+      const actionCell = p?.explorerUrl
+        ? `<a href="${escapeHtml(p.explorerUrl)}" target="_blank" rel="noreferrer" class="btn sm" style="text-decoration:none;">Tx ↗</a>`
+        : `<a href="/checkout/${encodeURIComponent(s.id)}" class="btn sm" style="text-decoration:none;">Open ↗</a>`;
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(s.itemName)}</div>
+            <div class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(s.orderId || "—")}</div>
+          </td>
+          <td class="mono" style="color:var(--text-2);">${escapeHtml(s.id)}</td>
+          <td class="mono num pos" style="font-weight:600;">$${Number(s.amountUsd).toFixed(2)} USDC</td>
+          <td>${routeCell}</td>
+          <td><span class="tag ${statusClass}">${escapeHtml(s.status)}</span></td>
+          <td style="text-align:right;">${actionCell}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function renderActiveOwnedStore() {
   const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
   if (!store) return;
@@ -948,6 +999,8 @@ function renderActiveOwnedStore() {
   $("statOrders").textContent = store.stats.paidOrders;
   $("statUsdc").textContent = `$${store.stats.totalSettledUsdc.toFixed(2)}`;
   $("statSessions").textContent = store.stats.totalSessions;
+  if ($("ordersCountBadge")) $("ordersCountBadge").textContent = String((store.sessions || []).length);
+  if ($("linksCountBadge")) $("linksCountBadge").textContent = String((store.paymentLinks || []).length);
   $("activePubKey").textContent = store.publishableKey;
   $("activeSecKey").textContent = state.revealSecret
     ? store.secretKey
@@ -957,7 +1010,7 @@ function renderActiveOwnedStore() {
   // Keep Integrate tab snippets synced with this merchant's real API key
   const origin = window.location.origin;
   $("embedHtmlCode").textContent =
-    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n>\n  Pay with Any Crypto\n</button>`;
+    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>`;
   $("embedCurlCode").textContent =
     `curl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991"}'`;
 
@@ -980,7 +1033,7 @@ function renderActiveOwnedStore() {
           `
           )
           .join("")
-      : `<div style="color:var(--text-3);font-size:12px;">No 1-Link Payment URLs yet. Create one above!</div>`;
+      : `<div style="color:var(--text-3);font-size:12px;">No 1-Link Payment URLs yet. Create one on the left!</div>`;
 
     linksList.querySelectorAll("[data-copy-link]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -991,23 +1044,7 @@ function renderActiveOwnedStore() {
     });
   }
 
-  const list = $("recentSessionsList");
-  list.innerHTML = (store.sessions || []).length
-    ? store.sessions
-        .slice(0, 6)
-        .map(
-          (s) => `
-          <div class="timeline-step" style="justify-content:space-between;align-items:center;">
-            <div>
-              <div class="step-title">${escapeHtml(s.itemName)} <span class="mono" style="color:var(--accent);">$${s.amountUsd.toFixed(2)} USDC</span></div>
-              <div class="step-desc mono">${escapeHtml(s.id)} · ${escapeHtml(s.status)}</div>
-            </div>
-            <a href="/checkout/${encodeURIComponent(s.id)}" class="btn sm" style="text-decoration:none;">Open</a>
-          </div>
-        `
-        )
-        .join("")
-    : `<div style="color:var(--text-3);font-size:12px;">No checkout sessions yet for this store.</div>`;
+  renderOrdersTable(store.sessions || []);
 }
 
 async function signOutMerchant() {
@@ -1410,6 +1447,23 @@ $("solanaWalletModal").addEventListener("click", (e) => {
 });
 $("merchantSignOutBtn").addEventListener("click", signOutMerchant);
 
+document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
+  b.addEventListener("click", () => switchMerchantSubTab(b.dataset.merchantSub));
+});
+
+$("emptyCreateStoreBtn")?.addEventListener("click", () => switchMerchantSubTab("create"));
+
+document.querySelectorAll("[data-order-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.orderFilter = btn.dataset.orderFilter;
+    document.querySelectorAll("[data-order-filter]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.orderFilter === state.orderFilter);
+    });
+    const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+    renderOrdersTable(store?.sessions || []);
+  });
+});
+
 $("ownedStoreSelect").addEventListener("change", (e) => {
   state.activeOwnedStoreId = e.target.value;
   state.revealSecret = false;
@@ -1489,6 +1543,7 @@ $("createMerchantForm").addEventListener("submit", async (e) => {
   if (state.authWallet) $("merchantSettlementInput").value = state.authWallet;
   state.activeOwnedStoreId = data.merchant.id;
   await loadOwnedStores();
+  switchMerchantSubTab("overview");
 });
 
 document.querySelectorAll(".pay-method-btn").forEach((btn) => {
