@@ -86,6 +86,17 @@
     return data.session;
   }
 
+  async function cancelSession(sessionId) {
+    const res = await fetch(`${baseUrl}/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}/cancel`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Unable to cancel session");
+    }
+    return data;
+  }
+
   async function openSolifyCheckout(opts) {
     let data;
     try {
@@ -176,6 +187,7 @@
   window.Solify = {
     createSession,
     getSessionStatus,
+    cancelSession,
     getProduct,
     openCheckout: openSolifyCheckout,
   };

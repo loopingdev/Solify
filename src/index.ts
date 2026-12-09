@@ -685,6 +685,25 @@ app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, re
   return res.json({ session: updated });
 });
 
+// Cancel an unpaid open checkout session immediately (releases any reserved product stock)
+app.post("/api/v1/checkout/sessions/:sessionId/cancel", (req: Request, res: Response) => {
+  const session = db.getSession(String(req.params.sessionId));
+  if (!session) return res.status(404).json({ error: "Checkout session not found" });
+  if (session.status === "settled" || session.status === "submitted") {
+    return res.status(409).json({
+      error: "Cannot cancel a session that has already been paid or submitted.",
+      status: session.status,
+    });
+  }
+  const expired = session.status === "expired" ? session : db.markSessionExpired(session.id) || session;
+  webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => {});
+  const product = expired.productId ? db.getProductWithInventory(expired.productId) : undefined;
+  return res.json({
+    session: expired,
+    ...(product ? { product } : {}),
+  });
+});
+
 // --- Reusable 1-Link Payment Links (Stripe Payment Links style: /pay/lnk_...) ---
 const createPaymentLinkSchema = z.object({
   merchantId: z.string().min(4),
