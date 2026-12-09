@@ -9,6 +9,7 @@ const state = {
   trendingTokens: [],
   ltTokens: [],
   ltPage: 1,
+  whPage: 1,
   selectedTokenAddr: null,
   selectedTokenLabel: "",
   session: null,
@@ -1331,6 +1332,59 @@ function renderOrdersTable(sessions) {
   }
 }
 
+const WH_PAGE_SIZE = 5;
+
+function renderWebhookDeliveries(deliveries) {
+  const whList = $("webhookDeliveriesList");
+  const pagBar = $("whPaginationBar");
+  if (!whList) return;
+  const list = deliveries || [];
+  if (!list.length) {
+    whList.innerHTML = `<div style="color:var(--text-3);font-size:12px;">No webhook deliveries yet. Save an endpoint URL and click "Send Test Event".</div>`;
+    pagBar?.classList.add("hidden");
+    return;
+  }
+
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / WH_PAGE_SIZE));
+  if (state.whPage > totalPages) state.whPage = totalPages;
+  if (state.whPage < 1) state.whPage = 1;
+
+  const startIdx = (state.whPage - 1) * WH_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + WH_PAGE_SIZE);
+
+  whList.innerHTML = pageItems
+    .map(
+      (d) => `
+        <div class="timeline-step" style="justify-content:space-between;align-items:center;">
+          <div style="min-width:0;">
+            <div class="step-title mono" style="font-size:12px;">
+              ${escapeHtml(d.event)}
+              <span class="tag ${d.ok ? "green" : ""}" style="${d.ok ? "" : "color:var(--danger);border-color:rgba(239,68,68,0.3);"}">${d.ok ? `HTTP ${d.statusCode}` : escapeHtml(d.error || "Failed")}</span>
+            </div>
+            <div class="step-desc mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              ${escapeHtml(d.url)} · ${d.attempts}x · ${d.durationMs}ms · ${new Date(d.createdAt).toLocaleTimeString()}
+            </div>
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  if (pagBar) {
+    if (total > WH_PAGE_SIZE) {
+      pagBar.classList.remove("hidden");
+      const endIdx = Math.min(startIdx + pageItems.length, total);
+      $("whPageInfo").textContent = `Showing ${startIdx + 1}–${endIdx} of ${total}`;
+      $("whPageNum").textContent = `${state.whPage} / ${totalPages}`;
+      $("whPrevBtn").disabled = state.whPage <= 1;
+      $("whNextBtn").disabled = state.whPage >= totalPages;
+    } else {
+      pagBar.classList.add("hidden");
+    }
+  }
+}
+
 function renderActiveOwnedStore() {
   const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
   if (!store) return;
@@ -1345,29 +1399,7 @@ function renderActiveOwnedStore() {
   if ($("webhookUrlInput")) $("webhookUrlInput").value = store.webhookUrl || "";
   if ($("webhookSaveStatus")) $("webhookSaveStatus").textContent = "";
 
-  const whList = $("webhookDeliveriesList");
-  if (whList) {
-    const deliveries = store.webhookDeliveries || [];
-    whList.innerHTML = deliveries.length
-      ? deliveries
-        .map(
-          (d) => `
-            <div class="timeline-step" style="justify-content:space-between;align-items:center;">
-              <div style="min-width:0;">
-                <div class="step-title mono" style="font-size:12px;">
-                  ${escapeHtml(d.event)}
-                  <span class="tag ${d.ok ? "green" : ""}" style="${d.ok ? "" : "color:var(--danger);border-color:rgba(239,68,68,0.3);"}">${d.ok ? `HTTP ${d.statusCode}` : escapeHtml(d.error || "Failed")}</span>
-                </div>
-                <div class="step-desc mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                  ${escapeHtml(d.url)} · ${d.attempts}x · ${d.durationMs}ms · ${new Date(d.createdAt).toLocaleTimeString()}
-                </div>
-              </div>
-            </div>
-          `
-        )
-        .join("")
-      : `<div style="color:var(--text-3);font-size:12px;">No webhook deliveries yet. Save an endpoint URL and click "Send Test Event".</div>`;
-  }
+  renderWebhookDeliveries(store.webhookDeliveries || []);
   $("activePubKey").textContent = store.publishableKey;
   $("activeSecKey").textContent = state.revealSecret
     ? store.secretKey
@@ -2208,6 +2240,24 @@ $("ltNextBtn")?.addEventListener("click", () => {
   if (state.ltPage < totalPages) {
     state.ltPage += 1;
     renderLongTailTable(null, false);
+  }
+});
+
+$("whPrevBtn")?.addEventListener("click", () => {
+  if (state.whPage > 1) {
+    state.whPage -= 1;
+    const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+    if (store) renderWebhookDeliveries(store.webhookDeliveries || []);
+  }
+});
+
+$("whNextBtn")?.addEventListener("click", () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store) return;
+  const totalPages = Math.max(1, Math.ceil((store.webhookDeliveries || []).length / WH_PAGE_SIZE));
+  if (state.whPage < totalPages) {
+    state.whPage += 1;
+    renderWebhookDeliveries(store.webhookDeliveries || []);
   }
 });
 
