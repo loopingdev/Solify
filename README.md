@@ -86,6 +86,10 @@ COINGECKO_PLAN=demo   # keyless | demo | pro
 COINGECKO_API_KEY=CG-...
 ```
 
+## Attribution
+
+Price, market, and token metadata are **powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=solify&utm_medium=referral)**, and on-chain DEX pool liquidity & trending token data are provided via **[GeckoTerminal](https://www.geckoterminal.com/?utm_source=solify&utm_medium=referral)** in accordance with the [CoinGecko Attribution Guide](https://brand.coingecko.com/resources/attribution-guide).
+
 ## License
 
 MIT
