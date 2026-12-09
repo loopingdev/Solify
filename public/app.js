@@ -495,17 +495,17 @@ function renderChainDropdown(filterText) {
   const q = (filterText || "").trim().toLowerCase();
   const list = q
     ? state.chains.filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.nativeSymbol.toLowerCase().includes(q) ||
-          String(c.chainId).includes(q)
-      )
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.nativeSymbol.toLowerCase().includes(q) ||
+        String(c.chainId).includes(q)
+    )
     : state.chains;
 
   $("chainDropdownList").innerHTML = list.length
     ? list
-        .map(
-          (c) => `
+      .map(
+        (c) => `
           <button type="button" class="dropdown-item ${c.chainId === state.selectedChainId ? "selected" : ""}" data-cid="${c.chainId}">
             <span class="dropdown-trigger-left">
               ${renderChainAvatar(c)}
@@ -514,8 +514,8 @@ function renderChainDropdown(filterText) {
             <span class="dropdown-item-sub mono">${escapeHtml(c.nativeSymbol)} · ${c.chainId}</span>
           </button>
         `
-        )
-        .join("")
+      )
+      .join("")
     : `<div style="padding:12px;text-align:center;color:var(--text-3);font-size:12px;">No matching mainnet</div>`;
 
   $("chainDropdownList").querySelectorAll(".dropdown-item").forEach((btn) => {
@@ -648,7 +648,7 @@ function highlightSelectedRow() {
 async function searchCoinGeckoTokens() {
   const q = $("tokenSearchInput").value.trim();
   if (!q) {
-    $("ltTableTitle").textContent = "Trending Long-Tail Tokens";
+    $("ltTableTitle").textContent = "Trending";
     renderLongTailTable(state.trendingTokens);
     return;
   }
@@ -1317,8 +1317,8 @@ function renderActiveOwnedStore() {
     const deliveries = store.webhookDeliveries || [];
     whList.innerHTML = deliveries.length
       ? deliveries
-          .map(
-            (d) => `
+        .map(
+          (d) => `
             <div class="timeline-step" style="justify-content:space-between;align-items:center;">
               <div style="min-width:0;">
                 <div class="step-title mono" style="font-size:12px;">
@@ -1331,8 +1331,8 @@ function renderActiveOwnedStore() {
               </div>
             </div>
           `
-          )
-          .join("")
+        )
+        .join("")
       : `<div style="color:var(--text-3);font-size:12px;">No webhook deliveries yet. Save an endpoint URL and click "Send Test Event".</div>`;
   }
   $("activePubKey").textContent = store.publishableKey;
@@ -1363,8 +1363,8 @@ function renderActiveOwnedStore() {
   if (linksList) {
     linksList.innerHTML = (store.paymentLinks || []).length
       ? store.paymentLinks
-          .map(
-            (l) => `
+        .map(
+          (l) => `
             <div class="timeline-step" style="justify-content:space-between;align-items:center;">
               <div style="min-width:0;">
                 <div class="step-title">${escapeHtml(l.title)} <span class="mono" style="color:var(--accent);">$${l.amountUsd.toFixed(2)} USDC</span></div>
@@ -1376,8 +1376,8 @@ function renderActiveOwnedStore() {
               </div>
             </div>
           `
-          )
-          .join("")
+        )
+        .join("")
       : `<div style="color:var(--text-3);font-size:12px;">No 1-Link Payment URLs yet. Create one on the left!</div>`;
 
     linksList.querySelectorAll("[data-copy-link]").forEach((btn) => {
@@ -1397,7 +1397,7 @@ async function signOutMerchant() {
     await fetch("/api/v1/auth/logout", {
       method: "POST",
       headers: { Authorization: `Bearer ${state.authToken}` },
-    }).catch(() => {});
+    }).catch(() => { });
   }
   state.authToken = null;
   state.authWallet = null;
@@ -1680,9 +1680,9 @@ function updateQrAndCopyPanel(q, payDisplay) {
   const targetAddress = isSolana
     ? q.settlement.merchantWallet
     : q.execution.preSwap?.transaction?.to ||
-      q.execution.evmTransaction?.to ||
-      q.execution.hops?.[0]?.transactionRequest?.to ||
-      "";
+    q.execution.evmTransaction?.to ||
+    q.execution.hops?.[0]?.transactionRequest?.to ||
+    "";
 
   // 1. Standard Wallet Payment URI QR (pre-fills recipient address, chain, token & exact amount)
   let qrPayload = checkoutUrl;

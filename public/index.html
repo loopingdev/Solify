@@ -1,16 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Solify — Accept Any Token. Settle in Solana USDC.</title>
-  <meta name="description" content="Non-custodial multi-chain crypto checkout for online stores. Buyers pay with any token across 50+ verified mainnets; merchants settle 100% in Solana USDC." />
+  <meta name="description"
+    content="Non-custodial multi-chain crypto checkout for online stores. Buyers pay with any token across 50+ verified mainnets; merchants settle 100% in Solana USDC." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
+
 <body>
   <header class="header" id="topbar">
     <div class="header-inner">
@@ -37,13 +42,15 @@
           <button type="button" class="btn sm" id="connectWalletBtn">Connect Wallet</button>
           <div class="wallet-dropdown hidden" id="walletAccountMenu">
             <div class="wallet-dropdown-head">
-              <div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;" id="walletMenuKind">Connected Wallet</div>
+              <div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;"
+                id="walletMenuKind">Connected Wallet</div>
               <div class="mono" style="font-size:12px;color:var(--text);margin-top:2px;" id="walletMenuAddr">-</div>
             </div>
             <div class="wallet-dropdown-actions">
               <button type="button" class="wallet-dropdown-item" id="walletCopyAddrBtn">Copy Address</button>
               <button type="button" class="wallet-dropdown-item" id="walletSwitchBtn">Switch Wallet</button>
-              <button type="button" class="wallet-dropdown-item danger" id="walletDisconnectBtn">Disconnect / Logout</button>
+              <button type="button" class="wallet-dropdown-item danger" id="walletDisconnectBtn">Disconnect /
+                Logout</button>
             </div>
           </div>
         </div>
@@ -56,10 +63,7 @@
     <section id="tab-home">
       <div class="home-hero">
         <div>
-          <div class="home-kicker">
-            <span class="dot-live"></span>
-            <span>Multi-Chain Crypto Checkout · Settled in Solana USDC</span>
-          </div>
+
           <h1 class="home-title">Accept any token.<br />Settle in Solana USDC.</h1>
           <p class="home-sub">
             Solify is a non-custodial payment gateway for online stores. Connect your Solana wallet, share a 1-Link
@@ -77,7 +81,8 @@
         </div>
 
         <div class="flow-diagram">
-          <div style="font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.05em;">
+          <div
+            style="font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.05em;">
             Automated Settlement Pipeline
           </div>
           <div class="flow-node">
@@ -96,7 +101,8 @@
               <span class="tag">ZipZap SDK</span>
             </div>
             <div class="flow-node-sub">
-              Same-chain DEX swap into bridge collateral + 4-bridge aggregation (Across, Relay, deBridge, LI.FI) with 2-hop hub fallback.
+              Same-chain DEX swap into bridge collateral + 4-bridge aggregation (Across, Relay, deBridge, LI.FI) with
+              2-hop hub fallback.
             </div>
           </div>
           <div class="flow-arrow">↓</div>
@@ -106,7 +112,8 @@
               <span class="tag green">Solana USDC</span>
             </div>
             <div class="flow-node-sub">
-              Exact USDC payout arrives directly in the merchant's Solana wallet — zero volatility, zero manual bridging.
+              Exact USDC payout arrives directly in the merchant's Solana wallet — zero volatility, zero manual
+              bridging.
             </div>
           </div>
         </div>
@@ -139,7 +146,11 @@
       <div class="benefits-grid">
         <div class="benefit-card">
           <div class="benefit-icon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
           </div>
           <h3>Live CoinGecko Market Verification</h3>
           <p>
@@ -150,7 +161,13 @@
 
         <div class="benefit-card">
           <div class="benefit-icon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+            </svg>
           </div>
           <h3>Zero Unbridgeable Dead Ends</h3>
           <p>
@@ -161,7 +178,11 @@
 
         <div class="benefit-card">
           <div class="benefit-icon" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
           </div>
           <h3>Non-Custodial &amp; Wallet-Gated</h3>
           <p>
@@ -188,7 +209,8 @@
     <!-- VIEW 1: STRIPE-STYLE 1-LINK CHECKOUT -->
     <section id="tab-checkout" class="hidden">
       <!-- Standalone 1-Link Header (shown on /pay/:linkId & /checkout/:sessionId) -->
-      <div id="standaloneCheckoutBar" class="row-between hidden" style="margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--border);">
+      <div id="standaloneCheckoutBar" class="row-between hidden"
+        style="margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--border);">
         <a href="/" class="brand" style="gap:8px;">
           <img src="/favicon.svg" alt="Solify" width="24" height="24" style="display:block;border-radius:6px;" />
           <span class="brand-name" style="font-size:14px;">Solify</span>
@@ -204,24 +226,29 @@
         <div class="row">
           <span class="tag">Sandbox Demo Checkout</span>
           <span>
-            <strong>Interactive Preview</strong> — Test live CoinGecko Pro long-tail pricing &amp; multi-chain routing to Solana USDC.
+            <strong>Interactive Preview</strong>
           </span>
         </div>
         <button type="button" class="btn sm" id="demoCreateOwnStoreBtn">Create Your Own Store</button>
       </div>
 
-      <div id="sessionExpiredBanner" class="alert error hidden" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div id="sessionExpiredBanner" class="alert error hidden"
+        style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
-          <strong>Payment Link Expired</strong> — This checkout session expired after 15 minutes and can no longer accept payments.
+          <strong>Payment Link Expired</strong> — This checkout session expired after 15 minutes and can no longer
+          accept payments.
         </div>
         <button type="button" class="btn sm primary" id="restartExpiredSessionBtn">Create New Session</button>
       </div>
 
-      <div id="sessionSettledBanner" class="alert ok hidden" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div id="sessionSettledBanner" class="alert ok hidden"
+        style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
-          <strong>Payment Received &amp; Settled</strong> — <span id="sessionSettledDetail">USDC confirmed in merchant's Solana wallet.</span>
+          <strong>Payment Received &amp; Settled</strong> — <span id="sessionSettledDetail">USDC confirmed in merchant's
+            Solana wallet.</span>
         </div>
-        <a id="sessionSettledExplorer" href="#" target="_blank" rel="noreferrer" class="btn sm" style="text-decoration:none;">View Transaction ↗</a>
+        <a id="sessionSettledExplorer" href="#" target="_blank" rel="noreferrer" class="btn sm"
+          style="text-decoration:none;">View Transaction ↗</a>
       </div>
 
       <div class="checkout-shell">
@@ -254,14 +281,15 @@
             </div>
             <div class="kv-row">
               <span class="kv-key">Payment Link</span>
-              <button type="button" class="btn sm" id="copySessionLinkBtn" style="height:24px;padding:0 8px;font-size:11px;">Copy 15m Link</button>
+              <button type="button" class="btn sm" id="copySessionLinkBtn"
+                style="height:24px;padding:0 8px;font-size:11px;">Copy 15m Link</button>
             </div>
           </div>
 
           <div class="divider"></div>
 
           <div id="quoteEmptyState" style="color:var(--text-3);font-size:12.5px;">
-            Choose any network and token on the right — including CoinGecko trending long-tail tokens or any pasted
+            Choose any network and token on the right — including CoinGecko Trending or any pasted
             contract address — to compute a live settlement route to Solana USDC.
           </div>
 
@@ -298,24 +326,29 @@
           <div class="dropdown-wrap" id="chainDropdownWrap">
             <button type="button" class="dropdown-trigger" id="chainDropdownTrigger">
               <span class="dropdown-trigger-left" id="chainTriggerLabel">Loading networks...</span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
             </button>
             <div class="dropdown-menu hidden" id="chainDropdownMenu">
-              <input type="text" class="input" id="chainSearchInput" placeholder="Search 50+ mainnets (e.g. Base, Kaia, Solana, Avalanche)..." />
+              <input type="text" class="input" id="chainSearchInput"
+                placeholder="Search 50+ mainnets (e.g. Base, Kaia, Solana, Avalanche)..." />
               <div class="dropdown-list" id="chainDropdownList"></div>
             </div>
           </div>
 
           <label class="section-label">2. Select Token or Search Any Long-Tail Asset (CoinGecko)</label>
           <div class="row">
-            <input type="text" class="input" id="tokenSearchInput" placeholder="Search symbol, name, or paste 0x... / Solana mint address" />
+            <input type="text" class="input" id="tokenSearchInput"
+              placeholder="Search symbol, name, or paste 0x... / Solana mint address" />
             <button type="button" class="btn" id="searchTokenBtn">Search</button>
           </div>
 
           <div class="token-pills" id="quickTokenPills"></div>
 
           <div class="row-between" style="margin-top:16px;">
-            <span class="section-label" style="margin:0;" id="ltTableTitle">Trending Long-Tail Tokens</span>
+            <span class="section-label" style="margin:0;" id="ltTableTitle">Trending</span>
             <span style="font-size:11px;color:var(--text-3);">Live DEX data · CoinGecko Pro</span>
           </div>
           <div class="lt-table">
@@ -337,7 +370,9 @@
           </div>
           <div class="row-between" style="margin-top:8px;font-size:11.5px;color:var(--text-3);">
             <span id="autoRefreshLabel">Auto-refreshes every 10s via ZipZap SDK</span>
-            <button type="button" id="refreshQuoteBtn" style="border:0;background:transparent;color:var(--text-2);font-size:11.5px;cursor:pointer;padding:0;text-decoration:underline;">Refresh now</button>
+            <button type="button" id="refreshQuoteBtn"
+              style="border:0;background:transparent;color:var(--text-2);font-size:11.5px;cursor:pointer;padding:0;text-decoration:underline;">Refresh
+              now</button>
           </div>
 
           <div id="checkoutStatus" class="alert hidden"></div>
@@ -350,7 +385,11 @@
       <!-- Locked Gate when Solana Wallet is not authenticated -->
       <div id="merchantAuthGate" class="panel auth-gate">
         <div class="auth-gate-icon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
         </div>
         <h2>Connect Solana Wallet to Manage Stores</h2>
         <p>
@@ -380,7 +419,8 @@
       <!-- Unlocked Merchant Dashboard -->
       <div id="merchantConsoleUnlocked" class="hidden">
         <!-- Merchant Console Sub-Menu + Inline Store Switcher -->
-        <div class="subnav" role="tablist" aria-label="Merchant Console Sections" style="justify-content:space-between;">
+        <div class="subnav" role="tablist" aria-label="Merchant Console Sections"
+          style="justify-content:space-between;">
           <div class="row" style="gap:6px;">
             <button type="button" class="subnav-btn active" data-merchant-sub="overview">
               <span>Overview &amp; API Keys</span>
@@ -401,7 +441,9 @@
               <span>+ New Store</span>
             </button>
           </div>
-          <select class="input hidden" id="ownedStoreSelect" style="width:auto;min-width:180px;padding:5px 10px;font-size:12px;margin-bottom:6px;" aria-label="Active Store"></select>
+          <select class="input hidden" id="ownedStoreSelect"
+            style="width:auto;min-width:180px;padding:5px 10px;font-size:12px;margin-bottom:6px;"
+            aria-label="Active Store"></select>
         </div>
 
         <!-- Empty State (if wallet has no stores yet) -->
@@ -422,8 +464,10 @@
           <div id="ownedStoreDetails" class="hidden">
             <div class="kpi-row">
               <div class="kpi-card"><strong class="num" id="statOrders">0</strong><span>Paid Orders</span></div>
-              <div class="kpi-card"><strong class="num pos" id="statUsdc">$0.00</strong><span>Settled Solana USDC</span></div>
-              <div class="kpi-card"><strong class="num" id="statSessions">0</strong><span>Total Checkout Sessions</span></div>
+              <div class="kpi-card"><strong class="num pos" id="statUsdc">$0.00</strong><span>Settled Solana USDC</span>
+              </div>
+              <div class="kpi-card"><strong class="num" id="statSessions">0</strong><span>Total Checkout Sessions</span>
+              </div>
             </div>
 
             <div class="panel">
@@ -483,13 +527,16 @@
                   </tr>
                 </thead>
                 <tbody id="recentSessionsList">
-                  <tr><td colspan="6" style="color:var(--text-3);text-align:center;padding:24px;">No orders yet.</td></tr>
+                  <tr>
+                    <td colspan="6" style="color:var(--text-3);text-align:center;padding:24px;">No orders yet.</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
 
             <!-- Orders Pagination -->
-            <div id="ordersPaginationBar" class="row-between hidden" style="margin-top:12px;font-size:12px;color:var(--text-2);">
+            <div id="ordersPaginationBar" class="row-between hidden"
+              style="margin-top:12px;font-size:12px;color:var(--text-2);">
               <span id="ordersPageInfo" class="num">Showing 1–10 of 0</span>
               <div class="row">
                 <button type="button" class="btn sm" id="ordersPrevBtn">Previous</button>
@@ -509,15 +556,18 @@
                 <span class="tag">Stripe Payment Link Style</span>
               </div>
               <p style="margin:0 0 12px;font-size:13px;color:var(--text-2);">
-                Generate a permanent checkout link you can share in bios, invoices, or emails. Unlimited buyers can pay from 50+ chains.
+                Generate a permanent checkout link you can share in bios, invoices, or emails. Unlimited buyers can pay
+                from 50+ chains.
               </p>
               <label class="section-label">Product or Invoice Title</label>
-              <input class="input" id="quickItemName" value="Pro Annual License" placeholder="e.g. Consulting Retainer" />
+              <input class="input" id="quickItemName" value="Pro Annual License"
+                placeholder="e.g. Consulting Retainer" />
 
               <label class="section-label">Amount (USD — Settled in Solana USDC)</label>
               <input class="input num" id="quickAmountUsd" type="number" step="0.01" value="25" />
 
-              <button type="button" class="btn primary" id="quickCreateSessionBtn" style="width:100%;margin-top:16px;height:40px;">
+              <button type="button" class="btn primary" id="quickCreateSessionBtn"
+                style="width:100%;margin-top:16px;height:40px;">
                 Create 1-Link Payment URL
               </button>
             </div>
@@ -540,12 +590,14 @@
                 <span class="tag green">HMAC-SHA256 Signed</span>
               </div>
               <p style="margin:0 0 12px;font-size:13px;color:var(--text-2);">
-                Solify sends signed POST events to your backend when a session is created, submitted, settled on Solana (including QR scans), or expired after 15 minutes.
+                Solify sends signed POST events to your backend when a session is created, submitted, settled on Solana
+                (including QR scans), or expired after 15 minutes.
               </p>
 
               <label class="section-label">Webhook Endpoint URL</label>
               <div class="row">
-                <input class="input mono" id="webhookUrlInput" placeholder="https://yourstore.com/api/webhooks/solify" />
+                <input class="input mono" id="webhookUrlInput"
+                  placeholder="https://yourstore.com/api/webhooks/solify" />
                 <button type="button" class="btn primary" id="saveWebhookBtn">Save</button>
               </div>
               <div class="row" style="margin-top:10px;">
@@ -566,17 +618,18 @@
                 <label class="section-label" style="margin:0;">Verify Signature (Node.js)</label>
                 <button type="button" class="btn sm" data-copy-target="webhookVerifyCode">Copy</button>
               </div>
-              <div class="code-block mono" id="webhookVerifyCode" style="margin-top:6px;">import crypto from "node:crypto";
+              <div class="code-block mono" id="webhookVerifyCode" style="margin-top:6px;">import crypto from
+                "node:crypto";
 
-// Header: X-Solify-Signature: t=173...,v1=hex
-export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
-  const parts = Object.fromEntries(sigHeader.split(",").map((p) => p.split("=")));
-  const expected = crypto
-    .createHmac("sha256", secretKey)
-    .update(`${parts.t}.${rawBody}`)
-    .digest("hex");
-  return crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected));
-}</div>
+                // Header: X-Solify-Signature: t=173...,v1=hex
+                export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
+                const parts = Object.fromEntries(sigHeader.split(",").map((p) => p.split("=")));
+                const expected = crypto
+                .createHmac("sha256", secretKey)
+                .update(`${parts.t}.${rawBody}`)
+                .digest("hex");
+                return crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected));
+                }</div>
             </div>
 
             <div class="panel">
@@ -607,7 +660,8 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
               <input class="input" name="name" required placeholder="Acme Digital" />
 
               <label class="section-label">Solana USDC Settlement Wallet (Base58)</label>
-              <input class="input mono" id="merchantSettlementInput" name="solanaSettlementWallet" required placeholder="Connected Solana wallet" />
+              <input class="input mono" id="merchantSettlementInput" name="solanaSettlementWallet" required
+                placeholder="Connected Solana wallet" />
 
               <label class="section-label">Description (Optional)</label>
               <input class="input" name="description" placeholder="SaaS, digital downloads, or physical merch" />
@@ -642,35 +696,43 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
           <div class="code-tabs">
             <button type="button" class="btn sm primary" data-snippet-tab="html">
               <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M3 2l1.6 18.2L12 22l7.4-1.8L21 2H3z" fill="#E34F26"/>
-                <path d="M12 3.6v16.7l5.9-1.5L19.2 3.6H12z" fill="#EF652A"/>
-                <path d="M12 10.6H8.6l-.2-2.4H12V6H6.1l.6 6.8H12v-2.2zm0 5.7l-2.6-.7-.2-1.9H7l.3 3.6 4.7 1.3v-2.3z" fill="#EBEBEB"/>
-                <path d="M12 10.6v2.2h3.1l-.3 2.8-2.8.7v2.3l4.7-1.3.6-6.7H12zm0-4.6v2.2h5.7l.2-2.2H12z" fill="#FFFFFF"/>
+                <path d="M3 2l1.6 18.2L12 22l7.4-1.8L21 2H3z" fill="#E34F26" />
+                <path d="M12 3.6v16.7l5.9-1.5L19.2 3.6H12z" fill="#EF652A" />
+                <path d="M12 10.6H8.6l-.2-2.4H12V6H6.1l.6 6.8H12v-2.2zm0 5.7l-2.6-.7-.2-1.9H7l.3 3.6 4.7 1.3v-2.3z"
+                  fill="#EBEBEB" />
+                <path d="M12 10.6v2.2h3.1l-.3 2.8-2.8.7v2.3l4.7-1.3.6-6.7H12zm0-4.6v2.2h5.7l.2-2.2H12z"
+                  fill="#FFFFFF" />
               </svg>
               <span>HTML (1-Line)</span>
             </button>
             <button type="button" class="btn sm" data-snippet-tab="react">
               <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="12" cy="12" r="2.1" fill="#61DAFB"/>
-                <ellipse cx="12" cy="12" rx="10" ry="4.1" stroke="#61DAFB" stroke-width="1.5"/>
-                <ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(60 12 12)" stroke="#61DAFB" stroke-width="1.5"/>
-                <ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(120 12 12)" stroke="#61DAFB" stroke-width="1.5"/>
+                <circle cx="12" cy="12" r="2.1" fill="#61DAFB" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.1" stroke="#61DAFB" stroke-width="1.5" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(60 12 12)" stroke="#61DAFB"
+                  stroke-width="1.5" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(120 12 12)" stroke="#61DAFB"
+                  stroke-width="1.5" />
               </svg>
               <span>React / Next.js</span>
             </button>
             <button type="button" class="btn sm" data-snippet-tab="api">
               <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="2" y="3" width="20" height="18" rx="3.5" fill="#093554" stroke="#38BDF8" stroke-width="1.4"/>
-                <path d="M7 9l3.5 3L7 15" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M12.5 15H17" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round"/>
+                <rect x="2" y="3" width="20" height="18" rx="3.5" fill="#093554" stroke="#38BDF8" stroke-width="1.4" />
+                <path d="M7 9l3.5 3L7 15" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round"
+                  stroke-linejoin="round" />
+                <path d="M12.5 15H17" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round" />
               </svg>
               <span>REST API (cURL)</span>
             </button>
             <button type="button" class="btn sm" data-snippet-tab="webhooks">
               <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2" stroke="#C084FC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06" stroke="#C084FC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8" stroke="#C084FC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2" stroke="#C084FC"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06" stroke="#C084FC" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" />
+                <path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8" stroke="#C084FC" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <span>Webhooks</span>
             </button>
@@ -681,15 +743,16 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
               <label class="section-label" style="margin:0;">HTML Drop-In Button</label>
               <button type="button" class="btn sm" data-copy-target="embedHtmlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedHtmlCode" style="margin-top:6px;">&lt;script src="http://localhost:4200/embed.js"&gt;&lt;/script&gt;
-&lt;button
-  data-solify-key="pk_solify_demo_hackathon_2026"
-  data-amount="25"
-  data-item="Pro Annual License"
-  data-chain="1"
-&gt;
-  Pay with Any Crypto
-&lt;/button&gt;</div>
+            <div class="code-block mono" id="embedHtmlCode" style="margin-top:6px;">&lt;script
+              src="http://localhost:4200/embed.js"&gt;&lt;/script&gt;
+              &lt;button
+              data-solify-key="pk_solify_demo_hackathon_2026"
+              data-amount="25"
+              data-item="Pro Annual License"
+              data-chain="1"
+              &gt;
+              Pay with Any Crypto
+              &lt;/button&gt;</div>
           </div>
 
           <div id="snippet-react" class="hidden">
@@ -697,28 +760,29 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
               <label class="section-label" style="margin:0;">React / Next.js (window.Solify SDK)</label>
               <button type="button" class="btn sm" data-copy-target="embedReactCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedReactCode" style="margin-top:6px;">// 1. Add &lt;script src="http://localhost:4200/embed.js" /&gt; in layout
-// 2. Call Solify.openCheckout() with live settlement &amp; expiry callbacks:
-export function PayButton() {
-  const handlePay = () =&gt; {
-    window.Solify.openCheckout({
-      apiKey: "pk_solify_demo_hackathon_2026",
-      amountUsd: 45,
-      itemName: "Pro Developer Bundle",
-      defaultChainId: 1, // Ethereum Mainnet
-      onSuccess: ({ sessionId, txHash }) =&gt; {
-        console.log("Payment submitted:", sessionId, txHash);
-      },
-      onSettled: ({ sessionId, txHash, amountUsd }) =&gt; {
-        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);
-      },
-      onExpired: ({ sessionId }) =&gt; {
-        console.log("15m session expired:", sessionId);
-      },
-    });
-  };
-  return &lt;button onClick={handlePay}&gt;Pay with Any Crypto&lt;/button&gt;;
-}</div>
+            <div class="code-block mono" id="embedReactCode" style="margin-top:6px;">// 1. Add &lt;script
+              src="http://localhost:4200/embed.js" /&gt; in layout
+              // 2. Call Solify.openCheckout() with live settlement &amp; expiry callbacks:
+              export function PayButton() {
+              const handlePay = () =&gt; {
+              window.Solify.openCheckout({
+              apiKey: "pk_solify_demo_hackathon_2026",
+              amountUsd: 45,
+              itemName: "Pro Developer Bundle",
+              defaultChainId: 1, // Ethereum Mainnet
+              onSuccess: ({ sessionId, txHash }) =&gt; {
+              console.log("Payment submitted:", sessionId, txHash);
+              },
+              onSettled: ({ sessionId, txHash, amountUsd }) =&gt; {
+              console.log("Solana USDC settled:", sessionId, amountUsd, txHash);
+              },
+              onExpired: ({ sessionId }) =&gt; {
+              console.log("15m session expired:", sessionId);
+              },
+              });
+              };
+              return &lt;button onClick={handlePay}&gt;Pay with Any Crypto&lt;/button&gt;;
+              }</div>
           </div>
 
           <div id="snippet-api" class="hidden">
@@ -726,15 +790,16 @@ export function PayButton() {
               <label class="section-label" style="margin:0;">Server REST API (Unique 15-Minute Session URL)</label>
               <button type="button" class="btn sm" data-copy-target="embedCurlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a unique 15-minute expiring checkout session
-curl -X POST http://localhost:4200/api/v1/checkout/sessions \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: sk_solify_demo_hackathon_2026" \
-  -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "expiresInMinutes": 15}'
-# Returns: { sessionId, checkoutUrl, expiresAt, session }
+            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a unique 15-minute
+              expiring checkout session
+              curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: sk_solify_demo_hackathon_2026" \
+              -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "expiresInMinutes": 15}'
+              # Returns: { sessionId, checkoutUrl, expiresAt, session }
 
-# 2. Check session status anytime (open | submitted | settled | expired)
-curl http://localhost:4200/api/v1/checkout/sessions/cs_SESSION_ID</div>
+              # 2. Check session status anytime (open | submitted | settled | expired)
+              curl http://localhost:4200/api/v1/checkout/sessions/cs_SESSION_ID</div>
           </div>
 
           <div id="snippet-webhooks" class="hidden">
@@ -744,27 +809,27 @@ curl http://localhost:4200/api/v1/checkout/sessions/cs_SESSION_ID</div>
             </div>
             <div class="code-block mono" id="embedWebhookCode" style="margin-top:6px;">import crypto from "node:crypto";
 
-// Events: checkout.session.created | submitted | settled | expired
-app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, res) =&gt; {
-  const sig = req.header("x-solify-signature") || "";
-  const parts = Object.fromEntries(sig.split(",").map((p) =&gt; p.split("=")));
-  const expected = crypto
-    .createHmac("sha256", process.env.SOLIFY_SECRET_KEY)
-    .update(`${parts.t}.${req.body.toString("utf8")}`)
-    .digest("hex");
+              // Events: checkout.session.created | submitted | settled | expired
+              app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, res) =&gt; {
+              const sig = req.header("x-solify-signature") || "";
+              const parts = Object.fromEntries(sig.split(",").map((p) =&gt; p.split("=")));
+              const expected = crypto
+              .createHmac("sha256", process.env.SOLIFY_SECRET_KEY)
+              .update(`${parts.t}.${req.body.toString("utf8")}`)
+              .digest("hex");
 
-  if (!parts.v1 || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
-    return res.status(401).send("Invalid signature");
-  }
+              if (!parts.v1 || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
+              return res.status(401).send("Invalid signature");
+              }
 
-  const { event, data } = JSON.parse(req.body.toString("utf8"));
-  if (event === "checkout.session.settled") {
-    // Fulfill order — USDC confirmed on Solana (works for all 50+ chains &amp; QR)
-  } else if (event === "checkout.session.expired") {
-    // Release inventory — 15-minute payment window elapsed
-  }
-  res.json({ received: true });
-});</div>
+              const { event, data } = JSON.parse(req.body.toString("utf8"));
+              if (event === "checkout.session.settled") {
+              // Fulfill order — USDC confirmed on Solana (works for all 50+ chains &amp; QR)
+              } else if (event === "checkout.session.expired") {
+              // Release inventory — 15-minute payment window elapsed
+              }
+              res.json({ received: true });
+              });</div>
           </div>
         </div>
 
@@ -774,7 +839,8 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
             <span class="tag">Powered by /embed.js</span>
           </div>
           <p style="margin:0 0 16px;color:var(--text-2);font-size:13px;">
-            Click the button below to test the real embedded modal overlay exactly as a customer sees it on a merchant's store.
+            Click the button below to test the real embedded modal overlay exactly as a customer sees it on a merchant's
+            store.
           </p>
 
           <div style="border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:20px;">
@@ -784,21 +850,17 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
             </div>
             <h3 style="margin:0 0 6px;font-size:16px;font-weight:600;">Developer Hardware Key &amp; Pro Bundle</h3>
             <p style="margin:0 0 18px;font-size:13px;color:var(--text-2);">
-              Merchant receives 45.00 USDC on Solana. Customer can pay with ETH, KAIA, SOL, or any CoinGecko-indexed long-tail token across 50+ chains.
+              Merchant receives 45.00 USDC on Solana. Customer can pay with ETH, KAIA, SOL, or any CoinGecko-indexed
+              long-tail token across 50+ chains.
             </p>
             <div class="row-between" style="border-top:1px solid var(--border);padding-top:14px;">
               <div>
                 <div style="font-size:11px;color:var(--text-3);">Total</div>
-                <div class="num" style="font-size:20px;font-weight:700;">$45.00 <span style="font-size:12px;color:var(--text-2);font-weight:500;">USD</span></div>
+                <div class="num" style="font-size:20px;font-weight:700;">$45.00 <span
+                    style="font-size:12px;color:var(--text-2);font-weight:500;">USD</span></div>
               </div>
-              <button
-                type="button"
-                class="btn primary"
-                data-solify-key="pk_solify_demo_hackathon_2026"
-                data-amount="45"
-                data-item="Developer Hardware Key & Pro Bundle"
-                data-order-id="DEMO-KB-01"
-              >
+              <button type="button" class="btn primary" data-solify-key="pk_solify_demo_hackathon_2026" data-amount="45"
+                data-item="Developer Hardware Key & Pro Bundle" data-order-id="DEMO-KB-01">
                 Pay with Any Crypto
               </button>
             </div>
@@ -809,12 +871,14 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
   </main>
 
   <!-- Single Time-Locked Payment Invoice Modal (Wallet / QR / Copy) -->
-  <div id="paymentInvoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
+  <div id="paymentInvoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+    aria-labelledby="payModalTitle">
     <div class="pay-modal-card">
       <div class="row-between">
         <div>
           <h3 id="payModalTitle" style="margin:0;font-size:15px;font-weight:600;">Complete Payment</h3>
-          <div id="payModalSubtitle" style="font-size:12px;color:var(--text-3);margin-top:2px;">Rate locked via ZipZap SDK</div>
+          <div id="payModalSubtitle" style="font-size:12px;color:var(--text-3);margin-top:2px;">Rate locked via ZipZap
+            SDK</div>
         </div>
         <button type="button" class="btn sm" id="closePayModalBtn" aria-label="Close">✕</button>
       </div>
@@ -869,11 +933,14 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
         <div class="qr-frame">
           <img id="checkoutQrImg" alt="Solify Payment QR Code" />
         </div>
-        <div style="font-size:12.5px;font-weight:600;color:var(--text);" id="qrCaptionTitle">Scan with Mobile Wallet</div>
+        <div style="font-size:12.5px;font-weight:600;color:var(--text);" id="qrCaptionTitle">Scan with Mobile Wallet
+        </div>
         <div style="font-size:11.5px;color:var(--text-3);max-width:320px;" id="qrCaptionSub">
           Scan using Phantom, Solflare, MetaMask, or OKX mobile wallet to pre-fill the payment address and exact amount.
         </div>
-        <div class="mono" id="qrPayloadPreview" style="font-size:11px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:100%;word-break:break-all;text-align:center;"></div>
+        <div class="mono" id="qrPayloadPreview"
+          style="font-size:11px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:100%;word-break:break-all;text-align:center;">
+        </div>
       </div>
 
       <div id="payModalStatus" class="alert hidden"></div>
@@ -881,7 +948,8 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
   </div>
 
   <!-- Solana Wallet Adapter Modal -->
-  <div id="solanaWalletModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+  <div id="solanaWalletModal" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+    aria-labelledby="walletModalTitle">
     <div class="modal-card">
       <div class="row-between">
         <h3 id="walletModalTitle" style="margin:0;font-size:15px;font-weight:600;">Connect Solana Wallet</h3>
@@ -898,4 +966,5 @@ app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, re
   <script src="/embed.js"></script>
   <script src="/app.js"></script>
 </body>
+
 </html>

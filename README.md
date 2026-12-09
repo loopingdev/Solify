@@ -12,7 +12,7 @@ Long-tail token holders sit on billions in value across Solana memecoins, Base/A
 **Solify** is a Stripe-simple merchant gateway that lets **any store** integrate crypto checkout in 10 seconds using an API key or 1-line `<script>` tag:
 
 1. **Merchant sets a Solana USDC wallet** (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) and receives `pk_solify_...` / `sk_solify_...` API keys.
-2. **Buyer picks any of 50+ verified mainnets** and pays with **any token** — including live **CoinGecko trending long-tail tokens** or any pasted contract address.
+2. **Buyer picks any of 50+ verified mainnets** and pays with **any token** — including live **CoinGecko Trending** or any pasted contract address.
 3. **CoinGecko API powers all token intelligence:** live USD pricing, 24h change, DEX pool liquidity (`reserve_in_usd`), 24h volume, verified logos, and thin-liquidity safety warnings.
 4. **`@zipzap-protocol/sdk` handles universal routing to Solana USDC:**
    - **Direct Solana USDC** -> SPL transfer
