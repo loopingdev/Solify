@@ -900,7 +900,6 @@ async function syncMerchantConsoleAuth() {
     return;
   }
   renderMerchantAuthGate(true);
-  $("merchantAuthWalletLabel").textContent = state.authWallet;
   const settlementInput = $("merchantSettlementInput");
   if (settlementInput && !settlementInput.value.trim()) {
     settlementInput.value = state.authWallet;
@@ -1446,7 +1445,7 @@ $("closeWalletModalBtn").addEventListener("click", closeSolanaWalletModal);
 $("solanaWalletModal").addEventListener("click", (e) => {
   if (e.target === $("solanaWalletModal")) closeSolanaWalletModal();
 });
-$("merchantSignOutBtn").addEventListener("click", signOutMerchant);
+$("merchantSignOutBtn")?.addEventListener("click", signOutMerchant);
 
 document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
   b.addEventListener("click", () => switchMerchantSubTab(b.dataset.merchantSub));
