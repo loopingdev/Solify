@@ -3,7 +3,7 @@
  *
  * 1) Zero-code HTML button:
  *    <script src="http://localhost:4200/embed.js"></script>
- *    <button data-solify-key="pk_solify_..." data-amount="25" data-item="Pro Plan" data-chain="1">
+ *    <button data-solify-key="pk_solify_..." data-amount="25" data-item="Pro Plan" data-chain="1" data-expires="15">
  *      Pay with Any Crypto
  *    </button>
  *
@@ -12,8 +12,11 @@
  *      apiKey: "pk_solify_...",
  *      amountUsd: 49,
  *      itemName: "Pro Plan",
- *      defaultChainId: 1, // Ethereum Mainnet (optional)
+ *      defaultChainId: 1,       // Ethereum Mainnet (optional)
+ *      expiresInMinutes: 15,    // Unique session link TTL (default 15m)
  *      onSuccess: ({ sessionId, txHash }) => { ... },
+ *      onSettled: ({ sessionId, txHash, amountUsd }) => { ... },
+ *      onExpired: ({ sessionId }) => { ... },
  *      onClose: () => { ... },
  *    });
  */
@@ -22,7 +25,7 @@
   const baseUrl = scriptEl && scriptEl.src ? new URL(scriptEl.src).origin : window.location.origin;
 
   async function createSession(opts) {
-    const { apiKey, amountUsd, itemName, orderId, successUrl } = opts || {};
+    const { apiKey, amountUsd, itemName, orderId, successUrl, expiresInMinutes } = opts || {};
     if (!apiKey || !amountUsd) {
       throw new Error("Solify: apiKey (data-solify-key) and amountUsd (data-amount) are required.");
     }
@@ -37,6 +40,7 @@
         itemName: itemName || "Store Order",
         orderId: orderId || undefined,
         successUrl: successUrl || undefined,
+        expiresInMinutes: expiresInMinutes ? Number(expiresInMinutes) : undefined,
       }),
     });
     const data = await res.json();
@@ -44,6 +48,15 @@
       throw new Error(data.error || "Failed to create Solify checkout session");
     }
     return data;
+  }
+
+  async function getSessionStatus(sessionId) {
+    const res = await fetch(`${baseUrl}/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.session) {
+      throw new Error(data.error || "Session not found");
+    }
+    return data.session;
   }
 
   async function openSolifyCheckout(opts) {
@@ -121,11 +134,13 @@
       orderId: btn.getAttribute("data-order-id"),
       successUrl: btn.getAttribute("data-success-url"),
       defaultChainId: btn.getAttribute("data-chain") ? Number(btn.getAttribute("data-chain")) : undefined,
+      expiresInMinutes: btn.getAttribute("data-expires") ? Number(btn.getAttribute("data-expires")) : undefined,
     });
   });
 
   window.Solify = {
     createSession,
+    getSessionStatus,
     openCheckout: openSolifyCheckout,
   };
 })();
