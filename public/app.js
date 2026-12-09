@@ -128,6 +128,7 @@ function applyAllCodeHighlights() {
   setHighlightedCode("embedHtmlCode", null, "html");
   setHighlightedCode("embedReactCode", null, "js");
   setHighlightedCode("embedCurlCode", null, "bash");
+  setHighlightedCode("embedProductsCode", null, "bash");
   setHighlightedCode("embedWebhookCode", null, "js");
   setHighlightedCode("webhookVerifyCode", null, "js");
 }
@@ -1342,21 +1343,27 @@ function renderActiveOwnedStore() {
     : `${store.secretKey.slice(0, 14)}${"•".repeat(20)}`;
   $("toggleSecretBtn").textContent = state.revealSecret ? "Hide" : "Reveal";
 
-  // Keep Integrate tab snippets synced & syntax-highlighted with this merchant's real API key
+  // Keep Docs tab snippets synced & syntax-highlighted with this merchant's real API key & product
   const origin = window.location.origin;
+  const sampleProdId = store.products?.[0]?.id || "prod_YOUR_PRODUCT_ID";
   setHighlightedCode(
     "embedHtmlCode",
-    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>`,
+    `<script src="${origin}/embed.js"></script>\n\n<!-- Option A: Unlimited ad-hoc checkout -->\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>\n\n<!-- Option B: Stock-tracked product (auto-reserves 15m, blocks if sold out) -->\n<button\n  data-solify-key="${store.publishableKey}"\n  data-solify-product="${sampleProdId}"\n  data-quantity="1"\n>\n  Buy Limited Item\n</button>`,
     "html"
   );
   setHighlightedCode(
     "embedCurlCode",
-    `# 1. Create a checkout session (ad-hoc unlimited OR stock-tracked productId)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "metadata": {"sku": "PLAN-PRO"}}'\n# Or with optional stock tracking (auto-reserves for 15m, returns 409 if sold out):\n# -d '{"productId": "prod_...", "quantity": 1, "orderId": "ORD-991"}'\n\n# 2. Optional: Create a product with limited stock (omit stock or pass null for unlimited)\ncurl -X POST ${origin}/api/v1/products \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"name": "Limited Drop", "amountUsd": 45, "stock": 25, "sku": "DROP-01"}'`,
+    `# 1. Ad-hoc unlimited checkout session (unique 15-minute URL)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "metadata": {"sku": "PLAN-PRO"}}'\n\n# 2. Stock-tracked product checkout (reserves stock for 15m; 409 if sold out)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.publishableKey}" \\\n  -d '{"productId": "${sampleProdId}", "quantity": 1, "orderId": "ORD-992"}'\n\n# 3. Poll session status (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`,
+    "bash"
+  );
+  setHighlightedCode(
+    "embedProductsCode",
+    `# 1. Create a limited-stock product (omit stock or set null for unlimited)\ncurl -X POST ${origin}/api/v1/products \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"name": "Limited Drop", "amountUsd": 45, "stock": 25, "sku": "DROP-01", "maxPerOrder": 5}'\n\n# 2. Check live inventory (availableStock = stock - soldCount - reservedCount)\ncurl ${origin}/api/v1/products/${sampleProdId}\n\n# 3. Restock (+10) or switch to unlimited (stock: null)\ncurl -X PATCH ${origin}/api/v1/products/${sampleProdId} \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"stockDelta": 10}'`,
     "bash"
   );
   setHighlightedCode(
     "embedReactCode",
-    `// 1. Add <script src="${origin}/embed.js" /> in layout\n// 2. Call Solify.openCheckout() with live settlement & expiry callbacks:\nexport function PayButton() {\n  const handlePay = () => {\n    window.Solify.openCheckout({\n      apiKey: "${store.publishableKey}",\n      amountUsd: 45,\n      itemName: "${store.name} Bundle",\n      defaultChainId: 1, // Ethereum Mainnet\n      onSuccess: ({ sessionId, txHash }) => {\n        console.log("Payment submitted:", sessionId, txHash);\n      },\n      onSettled: ({ sessionId, txHash, amountUsd }) => {\n        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);\n      },\n      onExpired: ({ sessionId }) => {\n        console.log("15m session expired:", sessionId);\n      },\n    });\n  };\n  return <button onClick={handlePay}>Pay with Any Crypto</button>;\n}`,
+    `// 1. Add <script src="${origin}/embed.js" /> in layout\n// 2. Check live stock (optional) & open Solify Checkout modal:\nexport function PayButton() {\n  const handlePay = async () => {\n    const prod = await window.Solify.getProduct("${sampleProdId}");\n    if (!prod.inStock) return alert("Sold out!");\n\n    window.Solify.openCheckout({\n      apiKey: "${store.publishableKey}",\n      productId: "${sampleProdId}", // or pass amountUsd + itemName\n      quantity: 1,\n      metadata: { cartId: "cart_101" },\n      defaultChainId: 1,\n      onSettled: ({ sessionId, txHash, amountUsd }) => {\n        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);\n      },\n      onExpired: ({ sessionId }) => {\n        console.log("15m session expired (stock released):", sessionId);\n      },\n    });\n  };\n  return <button onClick={handlePay}>Pay with Any Crypto</button>;\n}`,
     "js"
   );
 
@@ -2146,7 +2153,7 @@ document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
     document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
       b.classList.toggle("primary", b.dataset.snippetTab === active);
     });
-    ["html", "react", "api", "webhooks"].forEach((t) => {
+    ["html", "react", "api", "products", "webhooks"].forEach((t) => {
       $(`snippet-${t}`)?.classList.toggle("hidden", t !== active);
     });
   });
