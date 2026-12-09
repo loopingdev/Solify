@@ -927,10 +927,10 @@ html, body {
 }
 .demo-banner strong { color: var(--text); }
 
-/* Buyer Pay Methods (Wallet / QR / Copy & Deep Link) */
+/* Buyer Pay Methods (Wallet / QR) */
 .pay-method-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   background: var(--bg);
   border: 1px solid var(--border);

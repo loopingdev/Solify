@@ -1485,24 +1485,6 @@ function updateQrAndCopyPanel(q, payDisplay) {
       : checkoutUrl;
     previewEl.title = qrPayload;
   }
-
-  // 2. Copy address & exact amount
-  $("copyAddrLabel").textContent = isSolana
-    ? "Merchant Solana Wallet"
-    : `${q.payChain.name} Route Contract / Settlement`;
-  $("copyPayAddress").textContent = targetAddress || q.settlement.merchantWallet;
-  $("copyPayAmount").textContent = payDisplay;
-
-  // 3. Network-aware Mobile Wallet Deep Link
-  const deepLinkEl = $("mobileWalletDeepLink");
-  if (isSolana) {
-    deepLinkEl.href = qrPayload;
-    deepLinkEl.textContent = `Pay ${payDisplay} in Solana Wallet ↗`;
-  } else {
-    const bareUrl = checkoutUrl.replace(/^https?:\/\//, "");
-    deepLinkEl.href = `https://metamask.app.link/dapp/${bareUrl}`;
-    deepLinkEl.textContent = `Open in MetaMask (${q.payChain.name}) ↗`;
-  }
 }
 
 function switchPayMethod(method) {
@@ -1511,7 +1493,6 @@ function switchPayMethod(method) {
   });
   $("payMethodWallet").classList.toggle("hidden", method !== "wallet");
   $("payMethodQr").classList.toggle("hidden", method !== "qr");
-  $("payMethodCopy").classList.toggle("hidden", method !== "copy");
 }
 
 // Event bindings
@@ -1742,18 +1723,6 @@ $("createMerchantForm").addEventListener("submit", async (e) => {
 
 document.querySelectorAll(".pay-method-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchPayMethod(btn.dataset.payMethod));
-});
-
-$("copyPayAddrBtn")?.addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("copyPayAddress").textContent);
-  $("copyPayAddrBtn").textContent = "Copied";
-  setTimeout(() => ($("copyPayAddrBtn").textContent = "Copy"), 1400);
-});
-
-$("copyPayAmtBtn")?.addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("copyPayAmount").textContent);
-  $("copyPayAmtBtn").textContent = "Copied";
-  setTimeout(() => ($("copyPayAmtBtn").textContent = "Copy"), 1400);
 });
 
 document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {

@@ -705,7 +705,6 @@ export function PayButton() {
       <div class="pay-method-tabs" role="tablist">
         <button type="button" class="pay-method-btn active" data-pay-method="wallet">Pay with Wallet</button>
         <button type="button" class="pay-method-btn" data-pay-method="qr">Scan QR Code</button>
-        <button type="button" class="pay-method-btn" data-pay-method="copy">Copy / Mobile</button>
       </div>
 
       <!-- Mode 1: Direct Wallet Execution -->
@@ -731,27 +730,6 @@ export function PayButton() {
           Scan using Phantom, Solflare, MetaMask, or OKX mobile wallet to pre-fill the payment address and exact amount.
         </div>
         <div class="mono" id="qrPayloadPreview" style="font-size:11px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:100%;word-break:break-all;text-align:center;"></div>
-      </div>
-
-      <!-- Mode 3: Copy Address / Exact Amount / Mobile Deep Link -->
-      <div id="payMethodCopy" class="copy-box hidden">
-        <div>
-          <div style="font-size:11px;color:var(--text-3);margin-bottom:4px;" id="copyAddrLabel">Settlement / Route Address</div>
-          <div class="copy-row">
-            <span class="copy-row-val mono" id="copyPayAddress">-</span>
-            <button type="button" class="btn sm" id="copyPayAddrBtn">Copy</button>
-          </div>
-        </div>
-        <div>
-          <div style="font-size:11px;color:var(--text-3);margin-bottom:4px;">Exact Amount to Send</div>
-          <div class="copy-row">
-            <span class="copy-row-val mono" id="copyPayAmount">-</span>
-            <button type="button" class="btn sm" id="copyPayAmtBtn">Copy</button>
-          </div>
-        </div>
-        <a id="mobileWalletDeepLink" href="#" target="_blank" rel="noreferrer" class="btn primary" style="text-decoration:none;width:100%;height:40px;">
-          Open in Mobile Wallet ↗
-        </a>
       </div>
 
       <div id="payModalStatus" class="alert hidden"></div>
