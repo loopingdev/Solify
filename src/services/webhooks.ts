@@ -27,11 +27,16 @@ export class WebhookAndSettlementService {
   private readonly listeners = new Map<string, Set<SessionListener>>();
   private watcherTimer: NodeJS.Timeout | null = null;
   private sweeping = false;
+  private solanaRpcCooldownUntil = 0;
 
   constructor(db: SolifyStoreDB, solify: SolifyPaymentService) {
     this.db = db;
     this.solify = solify;
-    this.solanaConn = new Connection(config.solanaRpcUrl, "confirmed");
+    // disableRetryOnRateLimit prevents @solana/web3.js from spamming stdout with 500ms..4000ms 429 retries
+    this.solanaConn = new Connection(config.solanaRpcUrl, {
+      commitment: "confirmed",
+      disableRetryOnRateLimit: true,
+    });
   }
 
   public subscribeSession(sessionId: string, listener: SessionListener): () => void {
@@ -235,9 +240,16 @@ export class WebhookAndSettlementService {
             continue;
           }
 
-          // 2. Watch Solana Pay QR reference on-chain (for open sessions created in last 15m)
-          if (session.solanaReference) {
+          // 2. Watch Solana Pay QR reference on-chain ONLY when a buyer has this session open
+          //    (avoids burning public Solana RPC quota on idle/abandoned demo sessions)
+          if (
+            session.solanaReference &&
+            this.listeners.has(session.id) &&
+            Date.now() >= this.solanaRpcCooldownUntil
+          ) {
             await this.checkSolanaPayReference(session);
+            // Small spacing between RPC calls
+            await new Promise((r) => setTimeout(r, 350));
           }
         } else if (session.status === "submitted" && session.payment?.txHash) {
           // 3. Poll submitted browser/cross-chain txs until confirmed/settled
@@ -395,6 +407,7 @@ export class WebhookAndSettlementService {
   private async checkMerchantSolanaUsdcArrival(
     session: CheckoutSession
   ): Promise<{ destTxHash: string; explorerUrl: string } | null> {
+    if (Date.now() < this.solanaRpcCooldownUntil) return null;
     try {
       const owner = new PublicKey(session.solanaSettlementWallet);
       const mint = new PublicKey(SOLANA_USDC_MINT);
@@ -437,14 +450,16 @@ export class WebhookAndSettlementService {
           }
         }
       }
-    } catch {
-      // ignore transient Solana RPC errors
+    } catch (err: any) {
+      if (String(err?.message || "").includes("429")) {
+        this.solanaRpcCooldownUntil = Date.now() + 60_000;
+      }
     }
     return null;
   }
 
   private async checkSolanaPayReference(session: CheckoutSession) {
-    if (!session.solanaReference) return;
+    if (!session.solanaReference || Date.now() < this.solanaRpcCooldownUntil) return;
     try {
       const refKey = new PublicKey(session.solanaReference);
       const sigs = await this.solanaConn.getSignaturesForAddress(refKey, { limit: 3 }, "confirmed");
@@ -509,8 +524,11 @@ export class WebhookAndSettlementService {
       if (settled) {
         await this.emitSessionEvent("checkout.session.settled", settled);
       }
-    } catch {
-      // ignore transient Solana RPC rate limits and retry on next sweep
+    } catch (err: any) {
+      // Back off 60s if public Solana RPC rate-limits us
+      if (String(err?.message || "").includes("429")) {
+        this.solanaRpcCooldownUntil = Date.now() + 60_000;
+      }
     }
   }
 }
