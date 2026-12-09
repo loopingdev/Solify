@@ -1262,7 +1262,11 @@ function renderActiveOwnedStore() {
   $("embedHtmlCode").textContent =
     `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>`;
   $("embedCurlCode").textContent =
-    `curl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991"}'`;
+    `# 1. Create a unique 15-minute expiring checkout session\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "expiresInMinutes": 15}'\n# Returns: { sessionId, checkoutUrl, expiresAt, session }\n\n# 2. Check session status anytime (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`;
+  if ($("embedReactCode")) {
+    $("embedReactCode").textContent =
+      `// 1. Add <script src="${origin}/embed.js" /> in layout\n// 2. Call Solify.openCheckout() with live settlement & expiry callbacks:\nexport function PayButton() {\n  const handlePay = () => {\n    window.Solify.openCheckout({\n      apiKey: "${store.publishableKey}",\n      amountUsd: 45,\n      itemName: "${store.name} Bundle",\n      defaultChainId: 1, // Ethereum Mainnet\n      onSuccess: ({ sessionId, txHash }) => {\n        console.log("Payment submitted:", sessionId, txHash);\n      },\n      onSettled: ({ sessionId, txHash, amountUsd }) => {\n        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);\n      },\n      onExpired: ({ sessionId }) => {\n        console.log("15m session expired:", sessionId);\n      },\n    });\n  };\n  return <button onClick={handlePay}>Pay with Any Crypto</button>;\n}`;
+  }
 
   const linksList = $("paymentLinksList");
   if (linksList) {
@@ -1928,7 +1932,7 @@ document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
     document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
       b.classList.toggle("primary", b.dataset.snippetTab === active);
     });
-    ["html", "react", "api"].forEach((t) => {
+    ["html", "react", "api", "webhooks"].forEach((t) => {
       $(`snippet-${t}`)?.classList.toggle("hidden", t !== active);
     });
   });

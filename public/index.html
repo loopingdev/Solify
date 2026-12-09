@@ -634,14 +634,16 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
             <span class="tag">Zero Web3 Boilerplate</span>
           </div>
           <p style="margin:0 0 14px;color:var(--text-2);font-size:13px;">
-            Integrate Solify into Shopify, WooCommerce, React, Next.js, or plain HTML. Buyers can pay via browser wallet,
-            mobile QR code, or copy/deep-link — while you settle 100% in Solana USDC.
+            Integrate Solify into Shopify, WooCommerce, React, Next.js, or plain HTML. Every checkout creates a unique
+            15-minute expiring session supporting browser wallets and QR codes — settling 100% in Solana USDC with
+            HMAC-signed webhook events.
           </p>
 
           <div class="code-tabs">
             <button type="button" class="btn sm primary" data-snippet-tab="html">HTML (1-Line)</button>
             <button type="button" class="btn sm" data-snippet-tab="react">React / Next.js</button>
             <button type="button" class="btn sm" data-snippet-tab="api">REST API (cURL)</button>
+            <button type="button" class="btn sm" data-snippet-tab="webhooks">Webhooks</button>
           </div>
 
           <div id="snippet-html">
@@ -666,7 +668,7 @@ export function verifySolifyWebhook(rawBody, sigHeader, secretKey) {
               <button type="button" class="btn sm" data-copy-target="embedReactCode">Copy</button>
             </div>
             <div class="code-block mono" id="embedReactCode" style="margin-top:6px;">// 1. Add &lt;script src="http://localhost:4200/embed.js" /&gt; in layout
-// 2. Call Solify.openCheckout() from any button:
+// 2. Call Solify.openCheckout() with live settlement &amp; expiry callbacks:
 export function PayButton() {
   const handlePay = () =&gt; {
     window.Solify.openCheckout({
@@ -675,7 +677,13 @@ export function PayButton() {
       itemName: "Pro Developer Bundle",
       defaultChainId: 1, // Ethereum Mainnet
       onSuccess: ({ sessionId, txHash }) =&gt; {
-        console.log("Settling Solana USDC:", sessionId, txHash);
+        console.log("Payment submitted:", sessionId, txHash);
+      },
+      onSettled: ({ sessionId, txHash, amountUsd }) =&gt; {
+        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);
+      },
+      onExpired: ({ sessionId }) =&gt; {
+        console.log("15m session expired:", sessionId);
       },
     });
   };
@@ -685,13 +693,48 @@ export function PayButton() {
 
           <div id="snippet-api" class="hidden">
             <div class="row-between">
-              <label class="section-label" style="margin:0;">Server REST API (Hosted Checkout URL)</label>
+              <label class="section-label" style="margin:0;">Server REST API (Unique 15-Minute Session URL)</label>
               <button type="button" class="btn sm" data-copy-target="embedCurlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;">curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a unique 15-minute expiring checkout session
+curl -X POST http://localhost:4200/api/v1/checkout/sessions \
   -H "Content-Type: application/json" \
   -H "x-api-key: sk_solify_demo_hackathon_2026" \
-  -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991"}'</div>
+  -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "expiresInMinutes": 15}'
+# Returns: { sessionId, checkoutUrl, expiresAt, session }
+
+# 2. Check session status anytime (open | submitted | settled | expired)
+curl http://localhost:4200/api/v1/checkout/sessions/cs_SESSION_ID</div>
+          </div>
+
+          <div id="snippet-webhooks" class="hidden">
+            <div class="row-between">
+              <label class="section-label" style="margin:0;">Signed Webhook Handler (Node.js / Express)</label>
+              <button type="button" class="btn sm" data-copy-target="embedWebhookCode">Copy</button>
+            </div>
+            <div class="code-block mono" id="embedWebhookCode" style="margin-top:6px;">import crypto from "node:crypto";
+
+// Events: checkout.session.created | submitted | settled | expired
+app.post("/webhooks/solify", express.raw({ type: "application/json" }), (req, res) =&gt; {
+  const sig = req.header("x-solify-signature") || "";
+  const parts = Object.fromEntries(sig.split(",").map((p) =&gt; p.split("=")));
+  const expected = crypto
+    .createHmac("sha256", process.env.SOLIFY_SECRET_KEY)
+    .update(`${parts.t}.${req.body.toString("utf8")}`)
+    .digest("hex");
+
+  if (!parts.v1 || !crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
+    return res.status(401).send("Invalid signature");
+  }
+
+  const { event, data } = JSON.parse(req.body.toString("utf8"));
+  if (event === "checkout.session.settled") {
+    // Fulfill order — USDC confirmed on Solana (works for all 50+ chains &amp; QR)
+  } else if (event === "checkout.session.expired") {
+    // Release inventory — 15-minute payment window elapsed
+  }
+  res.json({ received: true });
+});</div>
           </div>
         </div>
 
