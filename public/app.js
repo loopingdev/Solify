@@ -22,6 +22,7 @@ const state = {
   quoteTimerId: null,
   quoteSecondsLeft: 0,
   quoteLockedAt: 0,
+  sessionTimerId: null,
   autoRefreshTimerId: null,
   autoRefreshCountdown: 10,
   quoteSeq: 0,
@@ -185,6 +186,76 @@ async function initSession() {
   return { autoQuote: isEmbed };
 }
 
+function stopSessionExpiryTimer() {
+  if (state.sessionTimerId) {
+    clearInterval(state.sessionTimerId);
+    state.sessionTimerId = null;
+  }
+}
+
+function handleSessionExpired() {
+  stopSessionExpiryTimer();
+  stopAutoRefresh();
+  if (state.session) state.session.status = "expired";
+  const lbl = $("sessionExpiresLabel");
+  if (lbl) {
+    lbl.textContent = "Expired";
+    lbl.style.color = "var(--danger)";
+  }
+  const banner = $("sessionExpiredBanner");
+  if (banner) banner.classList.remove("hidden");
+  const btn = $("primaryActionBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Payment Link Expired";
+  }
+  const autoLbl = $("autoRefreshLabel");
+  if (autoLbl) autoLbl.textContent = "Session expired after 15 minutes";
+  closePaymentInvoiceModal();
+}
+
+function startSessionExpiryTimer() {
+  stopSessionExpiryTimer();
+  const s = state.session;
+  const lbl = $("sessionExpiresLabel");
+  const banner = $("sessionExpiredBanner");
+  if (!s || !s.expiresAt) return;
+
+  if (s.status === "settled" || s.status === "submitted") {
+    if (banner) banner.classList.add("hidden");
+    if (lbl) {
+      lbl.textContent = s.status === "settled" ? "Paid" : "Submitted";
+      lbl.style.color = "var(--accent)";
+    }
+    return;
+  }
+
+  const expMs = new Date(s.expiresAt).getTime();
+  if (s.status === "expired" || !Number.isFinite(expMs) || Date.now() >= expMs) {
+    handleSessionExpired();
+    return;
+  }
+
+  if (banner) banner.classList.add("hidden");
+
+  const tick = () => {
+    const remainingSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+    if (remainingSec <= 0) {
+      handleSessionExpired();
+      return;
+    }
+    const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
+    const ss = String(remainingSec % 60).padStart(2, "0");
+    if (lbl) {
+      lbl.textContent = `${mm}:${ss}`;
+      lbl.style.color = remainingSec <= 120 ? "var(--warn)" : "var(--accent)";
+    }
+  };
+
+  tick();
+  state.sessionTimerId = setInterval(tick, 1000);
+}
+
 function renderSessionHeader() {
   const s = state.session;
   if (!s) return;
@@ -194,6 +265,7 @@ function renderSessionHeader() {
   $("merchantWalletLabel").textContent = shortAddr(s.solanaSettlementWallet);
   $("merchantWalletLabel").title = s.solanaSettlementWallet;
   $("sessionIdLabel").textContent = s.id;
+  startSessionExpiryTimer();
 }
 
 async function loadChains() {
@@ -399,6 +471,10 @@ async function searchCoinGeckoTokens() {
 
 async function requestQuote(opts = {}) {
   if (!state.session) return;
+  if (state.session.status === "expired") {
+    handleSessionExpired();
+    return;
+  }
   const payToken = state.selectedTokenAddr || $("tokenSearchInput").value.trim();
   if (!payToken) return;
 
@@ -422,6 +498,10 @@ async function requestQuote(opts = {}) {
     });
     const data = await res.json();
     if (seq !== state.quoteSeq) return; // Discard stale response
+    if (res.status === 410 || data.expired) {
+      handleSessionExpired();
+      return;
+    }
     if (!res.ok || !data.quote) {
       throw new Error(data.error || "Unable to find a settlement route for this token.");
     }
@@ -979,12 +1059,20 @@ function renderOrdersTable(sessions) {
     .map((s) => {
       const p = s.payment;
       const statusClass = s.status === "settled" || s.status === "submitted" ? "green" : "";
+      const statusStyle =
+        s.status === "expired"
+          ? ' style="color:var(--danger);border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.08);"'
+          : "";
       const routeCell = p
         ? `<div style="font-weight:500;">${escapeHtml(p.payChainName)} · ${escapeHtml(p.payTokenSymbol)}</div><div style="font-size:11px;color:var(--text-3);">${escapeHtml(p.routeLabel)}</div>`
-        : `<span style="color:var(--text-3);">Awaiting payment</span>`;
+        : s.status === "expired"
+          ? `<span style="color:var(--text-3);">Expired (15m TTL)</span>`
+          : `<span style="color:var(--text-3);">Awaiting payment</span>`;
       const actionCell = p?.explorerUrl
         ? `<a href="${escapeHtml(p.explorerUrl)}" target="_blank" rel="noreferrer" class="btn sm" style="text-decoration:none;">Tx ↗</a>`
-        : `<a href="/checkout/${encodeURIComponent(s.id)}" class="btn sm" style="text-decoration:none;">Open ↗</a>`;
+        : s.status === "expired"
+          ? `<span style="font-size:11.5px;color:var(--text-3);">Expired</span>`
+          : `<a href="/checkout/${encodeURIComponent(s.id)}" class="btn sm" style="text-decoration:none;">Open ↗</a>`;
       return `
         <tr>
           <td>
@@ -994,7 +1082,7 @@ function renderOrdersTable(sessions) {
           <td class="mono" style="color:var(--text-2);">${escapeHtml(s.id)}</td>
           <td class="mono num pos" style="font-weight:600;">$${Number(s.amountUsd).toFixed(2)} USDC</td>
           <td>${routeCell}</td>
-          <td><span class="tag ${statusClass}">${escapeHtml(s.status)}</span></td>
+          <td><span class="tag ${statusClass}"${statusStyle}>${escapeHtml(s.status)}</span></td>
           <td style="text-align:right;">${actionCell}</td>
         </tr>
       `;
@@ -1447,6 +1535,43 @@ $("tokenSearchInput").addEventListener("keydown", (e) => {
 });
 
 $("primaryActionBtn").addEventListener("click", handlePrimaryAction);
+$("copySessionLinkBtn")?.addEventListener("click", async () => {
+  if (!state.session) return;
+  const link = `${window.location.origin}/checkout/${encodeURIComponent(state.session.id)}`;
+  await navigator.clipboard.writeText(link);
+  $("copySessionLinkBtn").textContent = "Copied!";
+  setTimeout(() => ($("copySessionLinkBtn").textContent = "Copy 15m Link"), 1400);
+});
+$("restartExpiredSessionBtn")?.addEventListener("click", async () => {
+  if (window.location.pathname.startsWith("/pay/")) {
+    window.location.reload();
+    return;
+  }
+  if (window.location.pathname.startsWith("/checkout/")) {
+    window.location.href = "/";
+    return;
+  }
+  const res = await fetch("/api/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": "pk_solify_demo_hackathon_2026",
+    },
+    body: JSON.stringify({
+      amountUsd: 25,
+      itemName: "Demo Order — Pro Developer License",
+      orderId: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
+    }),
+  });
+  const data = await res.json();
+  if (res.ok && data.session) {
+    state.session = data.session;
+    state.activeQuote = null;
+    renderSessionHeader();
+    startAutoRefresh();
+    await requestQuote();
+  }
+});
 $("confirmWalletPayBtn").addEventListener("click", executeWalletPayment);
 $("closePayModalBtn").addEventListener("click", closePaymentInvoiceModal);
 $("paymentInvoiceModal").addEventListener("click", (e) => {

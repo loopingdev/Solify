@@ -26,19 +26,39 @@ function extractApiKey(req: Request): string {
   return header.trim();
 }
 
-// --- QR Code SVG Generator (Solana Pay / Mobile Wallet Scan) ---
+// --- QR Code SVG Generator with Centered Solify Logo (High Error Correction) ---
 app.get("/api/v1/qr", async (req: Request, res: Response) => {
   const text = typeof req.query.text === "string" ? req.query.text.trim() : "";
   if (!text || text.length > 600) {
     return res.status(400).json({ error: "Invalid QR payload" });
   }
   try {
-    const svg = await QRCode.toString(text, {
+    let svg = await QRCode.toString(text, {
       type: "svg",
+      errorCorrectionLevel: "H",
       margin: 2,
       width: 220,
       color: { dark: "#09090b", light: "#ffffff" },
     });
+
+    // Inject crisp centered Solify logo badge (sized ~21% of QR, well within 30% H-level recovery)
+    const vbMatch = svg.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+    const vbSize = vbMatch ? Number(vbMatch[1]) : 45;
+    const haloSize = +(vbSize * 0.25).toFixed(3);
+    const haloXY = +((vbSize - haloSize) / 2).toFixed(3);
+    const haloRadius = +(haloSize * 0.26).toFixed(3);
+    const logoSize = +(vbSize * 0.21).toFixed(3);
+    const logoXY = +((vbSize - logoSize) / 2).toFixed(3);
+
+    const logoOverlay = `
+      <rect x="${haloXY}" y="${haloXY}" width="${haloSize}" height="${haloSize}" rx="${haloRadius}" fill="#ffffff"/>
+      <svg x="${logoXY}" y="${logoXY}" width="${logoSize}" height="${logoSize}" viewBox="0 0 64 64" fill="none">
+        <rect width="64" height="64" rx="16" fill="#00E599"/>
+        <path d="M42.5 21.5C42.5 17.5 38.5 15.5 32 15.5C24.5 15.5 20.5 18.8 20.5 23.8C20.5 28.8 24.8 30.8 32 32C39.2 33.2 43.5 35.2 43.5 40.2C43.5 45.2 39.5 48.5 32 48.5C25.5 48.5 21.5 46.5 21.5 42.5" stroke="#04150E" stroke-width="7.5" stroke-linecap="round"/>
+      </svg>
+    `;
+    svg = svg.replace("</svg>", `${logoOverlay}</svg>`);
+
     res.setHeader("Content-Type", "image/svg+xml");
     res.setHeader("Cache-Control", "public, max-age=300");
     return res.send(svg);
@@ -301,6 +321,7 @@ const createSessionSchema = z.object({
   itemDescription: z.string().max(300).optional(),
   orderId: z.string().max(80).optional(),
   successUrl: z.string().url().optional().or(z.literal("")),
+  expiresInMinutes: z.coerce.number().int().min(1).max(1440).optional(),
 });
 
 app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
@@ -321,6 +342,7 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
   return res.status(201).json({
     sessionId: session.id,
     checkoutUrl: `${config.publicBaseUrl}/checkout/${session.id}`,
+    expiresAt: session.expiresAt,
     session,
   });
 });
@@ -340,6 +362,19 @@ const quoteSchema = z.object({
 app.post("/api/v1/checkout/sessions/:sessionId/quote", async (req: Request, res: Response) => {
   const session = db.getSession(String(req.params.sessionId));
   if (!session) return res.status(404).json({ error: "Checkout session not found" });
+  if (session.status === "expired") {
+    return res.status(410).json({
+      error: "This payment link has expired (15-minute session window elapsed). Create a new checkout session to continue.",
+      expired: true,
+      expiresAt: session.expiresAt,
+    });
+  }
+  if (session.status === "settled" || session.status === "submitted") {
+    return res.status(409).json({
+      error: "This payment session has already been paid.",
+      status: session.status,
+    });
+  }
 
   const parsed = quoteSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -374,6 +409,12 @@ const confirmSchema = z.object({
 app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, res: Response) => {
   const session = db.getSession(String(req.params.sessionId));
   if (!session) return res.status(404).json({ error: "Checkout session not found" });
+  if (session.status === "expired") {
+    return res.status(410).json({
+      error: "This payment link has expired and can no longer accept payments.",
+      expired: true,
+    });
+  }
 
   const parsed = confirmSchema.safeParse(req.body);
   if (!parsed.success) {

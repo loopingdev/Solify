@@ -209,6 +209,14 @@
         </div>
         <button type="button" class="btn sm" id="demoCreateOwnStoreBtn">Create Your Own Store</button>
       </div>
+
+      <div id="sessionExpiredBanner" class="alert error hidden" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong>Payment Link Expired</strong> — This checkout session expired after 15 minutes and can no longer accept payments.
+        </div>
+        <button type="button" class="btn sm primary" id="restartExpiredSessionBtn">Create New Session</button>
+      </div>
+
       <div class="checkout-shell">
         <!-- Left Pane: Merchant Order Summary & Live Route -->
         <aside class="panel">
@@ -232,6 +240,14 @@
             <div class="kv-row">
               <span class="kv-key">Session ID</span>
               <span class="kv-val mono" id="sessionIdLabel">-</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Link Expires</span>
+              <span class="kv-val mono" id="sessionExpiresLabel" style="color:var(--accent);">15:00</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Payment Link</span>
+              <button type="button" class="btn sm" id="copySessionLinkBtn" style="height:24px;padding:0 8px;font-size:11px;">Copy 15m Link</button>
             </div>
           </div>
 
@@ -439,6 +455,7 @@
                 <button type="button" class="filter-pill" data-order-filter="settled">Settled</button>
                 <button type="button" class="filter-pill" data-order-filter="submitted">Submitted</button>
                 <button type="button" class="filter-pill" data-order-filter="open">Open</button>
+                <button type="button" class="filter-pill" data-order-filter="expired">Expired</button>
               </div>
             </div>
 

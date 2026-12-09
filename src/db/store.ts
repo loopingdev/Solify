@@ -66,6 +66,8 @@ interface DatabaseSchema {
   paymentLinks?: PaymentLink[];
 }
 
+export const DEFAULT_SESSION_TTL_MINUTES = 15;
+
 export class SolifyStoreDB {
   private data: DatabaseSchema = { merchants: [], sessions: [], paymentLinks: [] };
 
@@ -196,9 +198,11 @@ export class SolifyStoreDB {
       itemDescription?: string;
       orderId?: string;
       successUrl?: string;
+      expiresInMinutes?: number;
     }
   ): CheckoutSession {
     const now = Date.now();
+    const ttlMinutes = Math.min(1440, Math.max(1, input.expiresInMinutes ?? DEFAULT_SESSION_TTL_MINUTES));
     const atomic = BigInt(Math.round(input.amountUsd * 1_000_000)).toString();
     const session: CheckoutSession = {
       id: `cs_${crypto.randomBytes(8).toString("hex")}`,
@@ -213,19 +217,40 @@ export class SolifyStoreDB {
       successUrl: input.successUrl?.trim() || undefined,
       status: "open",
       createdAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(now + ttlMinutes * 60 * 1000).toISOString(),
     };
     this.data.sessions.unshift(session);
     this.save();
     return session;
   }
 
+  private syncExpiration(s: CheckoutSession): boolean {
+    if (s.status === "open" && s.expiresAt) {
+      const exp = new Date(s.expiresAt).getTime();
+      if (Number.isFinite(exp) && Date.now() >= exp) {
+        s.status = "expired";
+        return true;
+      }
+    }
+    return false;
+  }
+
   public getSession(id: string): CheckoutSession | undefined {
-    return this.data.sessions.find((s) => s.id === id);
+    const s = this.data.sessions.find((item) => item.id === id);
+    if (s && this.syncExpiration(s)) {
+      this.save();
+    }
+    return s;
   }
 
   public listSessionsForMerchant(merchantId: string): CheckoutSession[] {
-    return this.data.sessions.filter((s) => s.merchantId === merchantId).slice(0, 50);
+    let dirty = false;
+    const list = this.data.sessions.filter((s) => s.merchantId === merchantId).slice(0, 50);
+    for (const s of list) {
+      if (this.syncExpiration(s)) dirty = true;
+    }
+    if (dirty) this.save();
+    return list;
   }
 
   public updateSessionPayment(
