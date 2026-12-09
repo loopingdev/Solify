@@ -45,6 +45,7 @@ export interface CheckoutSession {
     submittedAt: string;
     settledAt?: string;
     explorerUrl?: string;
+    settlementTxHash?: string;
   };
   createdAt: string;
   expiresAt: string;
@@ -298,6 +299,13 @@ export class SolifyStoreDB {
 
   public listActiveSessions(): CheckoutSession[] {
     return this.data.sessions.filter((s) => s.status === "open" || s.status === "submitted");
+  }
+
+  public isSettlementTxClaimed(txHash: string): boolean {
+    const clean = txHash.trim();
+    return this.data.sessions.some(
+      (s) => s.payment?.settlementTxHash === clean || s.payment?.txHash === clean
+    );
   }
 
   public markSessionExpired(sessionId: string): CheckoutSession | undefined {

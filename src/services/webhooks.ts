@@ -251,22 +251,196 @@ export class WebhookAndSettlementService {
 
   private async checkSubmittedTransaction(session: CheckoutSession) {
     if (!session.payment?.txHash) return;
-    try {
-      const txSt: any = await this.solify.zipzap.getTxStatus({
-        chainId: session.payment.payChainId,
-        txHash: session.payment.txHash,
+    const { payChainId, txHash } = session.payment;
+
+    // 1. Same-chain Solana tx: verify directly via Solana RPC / ZipZap SDK
+    if (payChainId === SOLANA_CHAIN_ID) {
+      try {
+        const txSt: any = await this.solify.zipzap.getTxStatus({ chainId: SOLANA_CHAIN_ID, txHash });
+        if (txSt?.found && (txSt.status === "success" || txSt.status === "confirmed" || txSt.status === "finalized")) {
+          const settled = this.db.markSessionSettled(session.id, {
+            settlementTxHash: txHash,
+            explorerUrl: txSt.explorerUrl || `https://solscan.io/tx/${txHash}`,
+          });
+          if (settled) await this.emitSessionEvent("checkout.session.settled", settled);
+        }
+      } catch {
+        // retry on next sweep
+      }
+      return;
+    }
+
+    // 2. Cross-Chain Universal Tracker across ALL 50+ EVM chains -> Solana USDC:
+    //    (a) LI.FI Status API (works for all 50+ chains, returns destination Solana tx)
+    const lifiDone = await this.checkLifiBridgeStatus(payChainId, txHash);
+    if (lifiDone) {
+      const settled = this.db.markSessionSettled(session.id, {
+        settlementTxHash: lifiDone.destTxHash || txHash,
+        explorerUrl: lifiDone.explorerUrl,
       });
-      if (txSt?.found && (txSt.status === "success" || txSt.status === "confirmed" || txSt.status === "finalized")) {
-        const settled = this.db.markSessionSettled(session.id, {
-          explorerUrl: txSt.explorerUrl || session.payment.explorerUrl,
+      if (settled) await this.emitSessionEvent("checkout.session.settled", settled);
+      return;
+    }
+
+    //    (b) Relay Universal Intent Status API (all Relay-supported mainnets)
+    const relayDone = await this.checkRelayBridgeStatus(txHash);
+    if (relayDone) {
+      const settled = this.db.markSessionSettled(session.id, {
+        settlementTxHash: relayDone.destTxHash || txHash,
+        explorerUrl: relayDone.explorerUrl,
+      });
+      if (settled) await this.emitSessionEvent("checkout.session.settled", settled);
+      return;
+    }
+
+    //    (c) deBridge DLN Universal Order Status API
+    const dlnDone = await this.checkDlnBridgeStatus(txHash);
+    if (dlnDone) {
+      const settled = this.db.markSessionSettled(session.id, {
+        settlementTxHash: dlnDone.destTxHash || txHash,
+        explorerUrl: dlnDone.explorerUrl,
+      });
+      if (settled) await this.emitSessionEvent("checkout.session.settled", settled);
+      return;
+    }
+
+    //    (d) Universal Solana Merchant USDC ATA Fallback (covers multi-hop & any custom bridge)
+    const solArrival = await this.checkMerchantSolanaUsdcArrival(session);
+    if (solArrival) {
+      const settled = this.db.markSessionSettled(session.id, {
+        settlementTxHash: solArrival.destTxHash,
+        explorerUrl: solArrival.explorerUrl,
+      });
+      if (settled) await this.emitSessionEvent("checkout.session.settled", settled);
+    }
+  }
+
+  private async checkLifiBridgeStatus(
+    fromChainId: number,
+    txHash: string
+  ): Promise<{ destTxHash?: string; explorerUrl: string } | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (config.lifiApiKey) headers["x-lifi-api-key"] = config.lifiApiKey;
+      const url = `https://li.quest/v1/status?txHash=${encodeURIComponent(txHash)}&fromChain=${fromChainId}&toChain=1151111081099710`;
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(6_000) });
+      if (!res.ok) return null;
+      const data: any = await res.json();
+      if (data?.status === "DONE") {
+        const destTxHash = data?.receiving?.txHash || undefined;
+        const explorerUrl = destTxHash
+          ? `https://solscan.io/tx/${destTxHash}`
+          : data?.lifiExplorerLink || `https://scan.li.fi/tx/${txHash}`;
+        return { destTxHash, explorerUrl };
+      }
+    } catch {
+      // not a LI.FI tx or transient error
+    }
+    return null;
+  }
+
+  private async checkRelayBridgeStatus(
+    txHash: string
+  ): Promise<{ destTxHash?: string; explorerUrl: string } | null> {
+    try {
+      const url = `https://api.relay.link/intents/status/v2?requestId=${encodeURIComponent(txHash)}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(6_000) });
+      if (!res.ok) return null;
+      const data: any = await res.json();
+      if (data?.status === "success") {
+        const destTxHash = data?.txHashes?.[0] || data?.outTxHashes?.[0] || undefined;
+        const explorerUrl = destTxHash
+          ? `https://solscan.io/tx/${destTxHash}`
+          : `https://relay.link/transactions?search=${txHash}`;
+        return { destTxHash, explorerUrl };
+      }
+    } catch {
+      // not a Relay tx or transient error
+    }
+    return null;
+  }
+
+  private async checkDlnBridgeStatus(
+    txHash: string
+  ): Promise<{ destTxHash?: string; explorerUrl: string } | null> {
+    try {
+      const idsRes = await fetch(
+        `https://stats-api.dln.trade/api/Transaction/${encodeURIComponent(txHash)}/orderIds`,
+        { signal: AbortSignal.timeout(6_000) }
+      );
+      if (!idsRes.ok) return null;
+      const idsData: any = await idsRes.json();
+      const orderId = idsData?.orderIds?.[0]?.stringValue;
+      if (!orderId) return null;
+
+      const ordRes = await fetch(
+        `https://stats-api.dln.trade/api/Orders/${encodeURIComponent(orderId)}`,
+        { signal: AbortSignal.timeout(6_000) }
+      );
+      if (!ordRes.ok) return null;
+      const ord: any = await ordRes.json();
+      if (ord?.state === "Fulfilled" || ord?.state === "ClaimedUnlock") {
+        const destTxHash = ord?.fulfilledDstEventMetadata?.transactionHash?.stringValue || undefined;
+        const explorerUrl = destTxHash
+          ? `https://solscan.io/tx/${destTxHash}`
+          : `https://app.debridge.finance/order?orderId=${orderId}`;
+        return { destTxHash, explorerUrl };
+      }
+    } catch {
+      // not a deBridge DLN tx or transient error
+    }
+    return null;
+  }
+
+  private async checkMerchantSolanaUsdcArrival(
+    session: CheckoutSession
+  ): Promise<{ destTxHash: string; explorerUrl: string } | null> {
+    try {
+      const owner = new PublicKey(session.solanaSettlementWallet);
+      const mint = new PublicKey(SOLANA_USDC_MINT);
+      const tokenAccounts = await this.solanaConn.getTokenAccountsByOwner(owner, { mint });
+      const ata = tokenAccounts.value[0]?.pubkey;
+      if (!ata) return null;
+
+      const submittedAtSec = session.payment?.submittedAt
+        ? Math.floor(new Date(session.payment.submittedAt).getTime() / 1000) - 10
+        : Math.floor(new Date(session.createdAt).getTime() / 1000);
+      const requiredAtomic = BigInt(session.amountUsdcAtomic || "0");
+
+      const sigs = await this.solanaConn.getSignaturesForAddress(ata, { limit: 5 }, "confirmed");
+      for (const s of sigs) {
+        if (s.err) continue;
+        if (s.blockTime && s.blockTime < submittedAtSec) break;
+        if (this.db.isSettlementTxClaimed(s.signature)) continue;
+
+        const tx = await this.solanaConn.getParsedTransaction(s.signature, {
+          maxSupportedTransactionVersion: 0,
+          commitment: "confirmed",
         });
-        if (settled) {
-          await this.emitSessionEvent("checkout.session.settled", settled);
+        if (!tx || tx.meta?.err) continue;
+
+        const preBalances = tx.meta?.preTokenBalances || [];
+        const postBalances = tx.meta?.postTokenBalances || [];
+        for (const post of postBalances) {
+          if (post.mint === SOLANA_USDC_MINT && post.owner === session.solanaSettlementWallet) {
+            const pre = preBalances.find((p) => p.accountIndex === post.accountIndex);
+            const preAmt = BigInt(pre?.uiTokenAmount?.amount || "0");
+            const postAmt = BigInt(post.uiTokenAmount?.amount || "0");
+            const delta = postAmt - preAmt;
+            // Match within 3% tolerance for bridge/slippage variance
+            if (delta > 0n && delta * 100n >= requiredAtomic * 97n) {
+              return {
+                destTxHash: s.signature,
+                explorerUrl: `https://solscan.io/tx/${s.signature}`,
+              };
+            }
+          }
         }
       }
     } catch {
-      // ignore transient RPC errors and retry on next sweep
+      // ignore transient Solana RPC errors
     }
+    return null;
   }
 
   private async checkSolanaPayReference(session: CheckoutSession) {
