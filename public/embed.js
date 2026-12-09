@@ -1,0 +1,126 @@
+/**
+ * Solify Checkout JS Library & 1-Line Drop-In Widget
+ *
+ * 1) Zero-code HTML button:
+ *    <script src="http://localhost:4200/embed.js"></script>
+ *    <button data-solify-key="pk_solify_..." data-amount="25" data-item="Pro Plan" data-chain="1">
+ *      Pay with Any Crypto
+ *    </button>
+ *
+ * 2) JavaScript / React / Next.js SDK:
+ *    window.Solify.openCheckout({
+ *      apiKey: "pk_solify_...",
+ *      amountUsd: 49,
+ *      itemName: "Pro Plan",
+ *      defaultChainId: 1, // Ethereum Mainnet (optional)
+ *      onSuccess: ({ sessionId, txHash }) => { ... },
+ *      onClose: () => { ... },
+ *    });
+ */
+(function () {
+  const scriptEl = document.currentScript;
+  const baseUrl = scriptEl && scriptEl.src ? new URL(scriptEl.src).origin : window.location.origin;
+
+  async function createSession(opts) {
+    const { apiKey, amountUsd, itemName, orderId, successUrl } = opts || {};
+    if (!apiKey || !amountUsd) {
+      throw new Error("Solify: apiKey (data-solify-key) and amountUsd (data-amount) are required.");
+    }
+    const res = await fetch(`${baseUrl}/api/v1/checkout/sessions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        amountUsd: Number(amountUsd),
+        itemName: itemName || "Store Order",
+        orderId: orderId || undefined,
+        successUrl: successUrl || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.checkoutUrl) {
+      throw new Error(data.error || "Failed to create Solify checkout session");
+    }
+    return data;
+  }
+
+  async function openSolifyCheckout(opts) {
+    let data;
+    try {
+      data = await createSession(opts);
+    } catch (err) {
+      alert(`Solify Checkout Error: ${err.message}`);
+      return null;
+    }
+
+    const existing = document.getElementById("solify-embed-overlay");
+    if (existing) existing.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "solify-embed-overlay";
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:999999;background:rgba(4,4,6,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
+
+    const modal = document.createElement("div");
+    modal.style.cssText =
+      "position:relative;width:100%;max-width:960px;height:min(90vh,760px);background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);";
+
+    const close = () => {
+      window.removeEventListener("message", onMessage);
+      overlay.remove();
+      if (typeof opts.onClose === "function") opts.onClose();
+    };
+
+    const onMessage = (event) => {
+      if (event.origin !== baseUrl) return;
+      if (event.data?.type === "solify:payment_submitted") {
+        if (typeof opts.onSuccess === "function") opts.onSuccess(event.data);
+      }
+    };
+    window.addEventListener("message", onMessage);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = "✕";
+    closeBtn.setAttribute("aria-label", "Close Solify Checkout");
+    closeBtn.style.cssText =
+      "position:absolute;top:12px;right:14px;z-index:10;background:#18181b;color:#fafafa;border:1px solid #3f3f46;border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:13px;";
+    closeBtn.onclick = close;
+
+    const query = new URLSearchParams({ embed: "1" });
+    if (opts.defaultChainId) query.set("chain", String(opts.defaultChainId));
+
+    const iframe = document.createElement("iframe");
+    iframe.src = `${data.checkoutUrl}?${query.toString()}`;
+    iframe.style.cssText = "width:100%;height:100%;border:0;background:#09090b;";
+
+    modal.appendChild(closeBtn);
+    modal.appendChild(iframe);
+    overlay.appendChild(modal);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    document.body.appendChild(overlay);
+    return data;
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-solify-key]") : null;
+    if (!btn) return;
+    e.preventDefault();
+    openSolifyCheckout({
+      apiKey: btn.getAttribute("data-solify-key"),
+      amountUsd: btn.getAttribute("data-amount"),
+      itemName: btn.getAttribute("data-item") || btn.textContent.trim(),
+      orderId: btn.getAttribute("data-order-id"),
+      successUrl: btn.getAttribute("data-success-url"),
+      defaultChainId: btn.getAttribute("data-chain") ? Number(btn.getAttribute("data-chain")) : undefined,
+    });
+  });
+
+  window.Solify = {
+    createSession,
+    openCheckout: openSolifyCheckout,
+  };
+})();

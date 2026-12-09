@@ -1,0 +1,1491 @@
+const $ = (id) => document.getElementById(id);
+
+const urlChainParam = Number(new URLSearchParams(window.location.search).get("chain") || 0);
+
+const state = {
+  chains: [],
+  selectedChainId: urlChainParam > 0 ? urlChainParam : 1, // Default to Ethereum Mainnet (1)
+  presetTokens: [],
+  trendingTokens: [],
+  selectedTokenAddr: null,
+  selectedTokenLabel: "",
+  session: null,
+  activeQuote: null,
+  evmAccount: null,
+  solanaAccount: null,
+  solanaProvider: null,
+  authToken: sessionStorage.getItem("solify_auth_token") || null,
+  authWallet: null,
+  ownedStores: [],
+  activeOwnedStoreId: null,
+  revealSecret: false,
+  quoteTimerId: null,
+  quoteSecondsLeft: 0,
+  quoteLockedAt: 0,
+  autoRefreshTimerId: null,
+  autoRefreshCountdown: 10,
+  quoteSeq: 0,
+};
+
+const QUOTE_LOCK_SECONDS = 60;
+const AUTO_REFRESH_SECONDS = 10;
+
+function shortAddr(a) {
+  if (!a || a.length < 12) return a || "";
+  return `${a.slice(0, 6)}...${a.slice(-4)}`;
+}
+
+function fmtUsd(v) {
+  if (v == null || !Number.isFinite(Number(v)) || Number(v) <= 0) return "—";
+  const n = Number(v);
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  if (n >= 1) return `$${n.toFixed(2)}`;
+  if (n >= 0.01) return `$${n.toFixed(4)}`;
+  return `$${n.toPrecision(3)}`;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function setStatus(msg, type = "") {
+  const el = $("checkoutStatus");
+  if (!msg) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.textContent = msg;
+  el.className = `alert ${type}`;
+  el.classList.remove("hidden");
+}
+
+function stopAutoRefresh() {
+  if (state.autoRefreshTimerId) {
+    clearInterval(state.autoRefreshTimerId);
+    state.autoRefreshTimerId = null;
+  }
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  state.autoRefreshCountdown = AUTO_REFRESH_SECONDS;
+  const label = $("autoRefreshLabel");
+  if (label) label.textContent = `Live rate auto-refreshes in ${state.autoRefreshCountdown}s`;
+
+  state.autoRefreshTimerId = setInterval(() => {
+    const onCheckout = !$("tab-checkout").classList.contains("hidden");
+    const modalOpen = !$("paymentInvoiceModal").classList.contains("hidden");
+    if (!onCheckout || modalOpen) return;
+
+    state.autoRefreshCountdown -= 1;
+    if (state.autoRefreshCountdown <= 0) {
+      state.autoRefreshCountdown = AUTO_REFRESH_SECONDS;
+      requestQuote({ silent: true });
+    }
+    if (label) label.textContent = `Live rate auto-refreshes in ${state.autoRefreshCountdown}s`;
+  }, 1000);
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === tabName);
+  });
+  ["home", "checkout", "merchant", "embed"].forEach((t) => {
+    const el = $(`tab-${t}`);
+    if (el) el.classList.toggle("hidden", t !== tabName);
+  });
+  if (tabName === "checkout") {
+    if (!state.activeQuote && state.selectedTokenAddr) {
+      requestQuote();
+    }
+    startAutoRefresh();
+  } else {
+    stopAutoRefresh();
+  }
+}
+
+function renderChainAvatar(chain) {
+  if (chain?.logoUri) {
+    return `<img class="chain-avatar" src="${escapeHtml(chain.logoUri)}" alt="" onerror="this.style.display='none'" />`;
+  }
+  const letters = (chain?.nativeSymbol || chain?.name || "?").slice(0, 2).toUpperCase();
+  return `<span class="chain-avatar-fb">${escapeHtml(letters)}</span>`;
+}
+
+async function initSession() {
+  const isEmbed = window.location.search.includes("embed=1");
+  if (isEmbed) {
+    $("topbar").classList.add("hidden");
+    document.querySelector(".main").style.paddingTop = "16px";
+  }
+
+  // 1. Reusable Stripe-style 1-Link Checkout (/pay/lnk_...)
+  const payLinkMatch = window.location.pathname.match(/^\/pay\/([^/?#]+)/);
+  if (payLinkMatch) {
+    const res = await fetch(`/api/v1/payment-links/${encodeURIComponent(payLinkMatch[1])}`);
+    const data = await res.json();
+    if (res.ok && data.session) {
+      state.session = data.session;
+      renderSessionHeader();
+      // Distraction-free standalone Stripe-style checkout
+      $("topbar").classList.add("hidden");
+      $("standaloneCheckoutBar").classList.remove("hidden");
+      $("demoCheckoutBanner").classList.add("hidden");
+      switchTab("checkout");
+      return { autoQuote: true };
+    }
+  }
+
+  // 2. Direct Hosted Checkout Session (/checkout/cs_...)
+  const pathMatch = window.location.pathname.match(/^\/checkout\/([^/?#]+)/);
+  if (pathMatch) {
+    const res = await fetch(`/api/v1/checkout/sessions/${encodeURIComponent(pathMatch[1])}`);
+    const data = await res.json();
+    if (res.ok && data.session) {
+      state.session = data.session;
+      renderSessionHeader();
+      if (!isEmbed) {
+        $("topbar").classList.add("hidden");
+        $("standaloneCheckoutBar").classList.remove("hidden");
+      }
+      $("demoCheckoutBanner").classList.add("hidden");
+      switchTab("checkout");
+      return { autoQuote: true };
+    }
+  }
+
+  // 3. Default Landing: Product Homepage (with sandbox demo session ready on Demo Checkout tab)
+  const res = await fetch("/api/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": "pk_solify_demo_hackathon_2026",
+    },
+    body: JSON.stringify({
+      amountUsd: 25,
+      itemName: "Demo Order — Pro Developer License",
+      orderId: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
+    }),
+  });
+  const data = await res.json();
+  state.session = data.session;
+  renderSessionHeader();
+  $("demoCheckoutBanner").classList.remove("hidden");
+  switchTab(isEmbed ? "checkout" : "home");
+  return { autoQuote: isEmbed };
+}
+
+function renderSessionHeader() {
+  const s = state.session;
+  if (!s) return;
+  $("merchantNameLabel").textContent = s.merchantName;
+  $("orderItemTitle").textContent = s.itemName;
+  $("orderPriceDisplay").textContent = `$${Number(s.amountUsd).toFixed(2)}`;
+  $("merchantWalletLabel").textContent = shortAddr(s.solanaSettlementWallet);
+  $("merchantWalletLabel").title = s.solanaSettlementWallet;
+  $("sessionIdLabel").textContent = s.id;
+}
+
+async function loadChains() {
+  const res = await fetch("/api/v1/chains");
+  const data = await res.json();
+  state.chains = data.chains || [];
+  $("chainCountBadge").textContent = `${state.chains.length} Mainnets`;
+  if (!state.chains.some((c) => c.chainId === state.selectedChainId) && state.chains[0]) {
+    state.selectedChainId = state.chains[0].chainId;
+  }
+  renderChainDropdown("");
+  updateChainTrigger();
+  await loadChainTokensAndTrending();
+}
+
+function updateChainTrigger() {
+  const ch = state.chains.find((c) => c.chainId === state.selectedChainId);
+  if (!ch) return;
+  $("chainTriggerLabel").innerHTML = `
+    ${renderChainAvatar(ch)}
+    <span>${escapeHtml(ch.name)}</span>
+    <span class="mono" style="font-size:11px;color:var(--text-3);">${escapeHtml(ch.nativeSymbol)} · ${ch.chainId}</span>
+  `;
+}
+
+function renderChainDropdown(filterText) {
+  const q = (filterText || "").trim().toLowerCase();
+  const list = q
+    ? state.chains.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.nativeSymbol.toLowerCase().includes(q) ||
+          String(c.chainId).includes(q)
+      )
+    : state.chains;
+
+  $("chainDropdownList").innerHTML = list.length
+    ? list
+        .map(
+          (c) => `
+          <button type="button" class="dropdown-item ${c.chainId === state.selectedChainId ? "selected" : ""}" data-cid="${c.chainId}">
+            <span class="dropdown-trigger-left">
+              ${renderChainAvatar(c)}
+              <span>${escapeHtml(c.name)}</span>
+            </span>
+            <span class="dropdown-item-sub mono">${escapeHtml(c.nativeSymbol)} · ${c.chainId}</span>
+          </button>
+        `
+        )
+        .join("")
+    : `<div style="padding:12px;text-align:center;color:var(--text-3);font-size:12px;">No matching mainnet</div>`;
+
+  $("chainDropdownList").querySelectorAll(".dropdown-item").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      state.selectedChainId = Number(btn.dataset.cid);
+      $("chainDropdownMenu").classList.add("hidden");
+      $("chainSearchInput").value = "";
+      updateChainTrigger();
+      await loadChainTokensAndTrending();
+    });
+  });
+}
+
+async function loadChainTokensAndTrending() {
+  const cid = state.selectedChainId;
+  state.activeQuote = null;
+  state.selectedTokenAddr = null;
+  $("tokenSearchInput").value = "";
+  $("quoteSummaryBox").classList.add("hidden");
+  $("quoteEmptyState").classList.remove("hidden");
+  $("primaryActionBtn").disabled = true;
+  $("primaryActionBtn").textContent = "Finding best route...";
+  setStatus("");
+  $("ltTableTitle").textContent = "Trending Tokens";
+  $("ltTableBody").innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">Loading CoinGecko Pro Onchain pools...</div>`;
+
+  const [tokRes, cgRes] = await Promise.all([
+    fetch(`/api/v1/tokens/${cid}`),
+    fetch(`/api/v1/coingecko/trending/${cid}`),
+  ]);
+  const tokData = await tokRes.json();
+  const cgData = await cgRes.json();
+
+  state.presetTokens = tokData.tokens || [];
+  state.trendingTokens = cgData.tokens || [];
+
+  if (state.presetTokens.length > 0) {
+    state.selectedTokenAddr = state.presetTokens[0].address;
+    state.selectedTokenLabel = state.presetTokens[0].symbol;
+  }
+
+  renderQuickTokenPills();
+  renderLongTailTable(state.trendingTokens);
+
+  // Automatically compute quote right away whenever Checkout is visible
+  if (!$("tab-checkout").classList.contains("hidden") && state.selectedTokenAddr) {
+    await requestQuote();
+  }
+}
+
+function renderQuickTokenPills() {
+  const top = state.presetTokens.slice(0, 7);
+  $("quickTokenPills").innerHTML = top
+    .map((t) => {
+      const active = state.selectedTokenAddr?.toLowerCase() === t.address.toLowerCase();
+      const img = t.logoURI ? `<img src="${escapeHtml(t.logoURI)}" alt="" onerror="this.style.display='none'" />` : "";
+      return `
+        <button type="button" class="token-pill ${active ? "active" : ""}" data-addr="${escapeHtml(t.address)}" data-sym="${escapeHtml(t.symbol)}">
+          ${img}
+          <span>${escapeHtml(t.symbol)}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  $("quickTokenPills").querySelectorAll(".token-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedTokenAddr = btn.dataset.addr;
+      state.selectedTokenLabel = btn.dataset.sym;
+      $("tokenSearchInput").value = "";
+      renderQuickTokenPills();
+      highlightSelectedRow();
+      requestQuote();
+    });
+  });
+}
+
+function renderLongTailTable(tokens) {
+  const body = $("ltTableBody");
+  if (!tokens || !tokens.length) {
+    body.innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">No CoinGecko pools returned for this query. Choose a verified token above or paste a contract address.</div>`;
+    return;
+  }
+
+  body.innerHTML = tokens
+    .slice(0, 6)
+    .map((t) => {
+      const active = state.selectedTokenAddr?.toLowerCase() === t.address.toLowerCase();
+      const chg =
+        t.priceChange24hPct != null
+          ? `<span class="${t.priceChange24hPct >= 0 ? "pos" : "neg"}">${t.priceChange24hPct >= 0 ? "+" : ""}${t.priceChange24hPct.toFixed(1)}%</span>`
+          : "—";
+      const img = t.logoURI
+        ? `<img src="${escapeHtml(t.logoURI)}" alt="" onerror="this.style.display='none'" />`
+        : `<span class="chain-avatar-fb">${escapeHtml((t.symbol || "?").slice(0, 2))}</span>`;
+      return `
+        <button type="button" class="lt-row ${active ? "active" : ""}" data-addr="${escapeHtml(t.address)}" data-sym="${escapeHtml(t.symbol)}">
+          <span class="lt-token-cell">
+            ${img}
+            <span style="min-width:0;">
+              <div class="lt-sym">${escapeHtml(t.symbol)}</div>
+              <div class="lt-name">${escapeHtml(t.name)}</div>
+            </span>
+          </span>
+          <span class="text-right num">${fmtUsd(t.priceUsd)}</span>
+          <span class="text-right num">${chg}</span>
+          <span class="text-right num" style="color:var(--text-2);">${fmtUsd(t.liquidityUsd)}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  body.querySelectorAll(".lt-row").forEach((row) => {
+    row.addEventListener("click", () => {
+      state.selectedTokenAddr = row.dataset.addr;
+      state.selectedTokenLabel = row.dataset.sym;
+      renderQuickTokenPills();
+      highlightSelectedRow();
+      requestQuote();
+    });
+  });
+}
+
+function highlightSelectedRow() {
+  $("ltTableBody").querySelectorAll(".lt-row").forEach((row) => {
+    row.classList.toggle("active", row.dataset.addr.toLowerCase() === (state.selectedTokenAddr || "").toLowerCase());
+  });
+}
+
+async function searchCoinGeckoTokens() {
+  const q = $("tokenSearchInput").value.trim();
+  if (!q) {
+    $("ltTableTitle").textContent = "Trending Long-Tail Tokens";
+    renderLongTailTable(state.trendingTokens);
+    return;
+  }
+
+  $("ltTableTitle").textContent = `CoinGecko Search: "${q.slice(0, 20)}"`;
+  $("ltTableBody").innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">Searching CoinGecko Pro Onchain API...</div>`;
+
+  const res = await fetch(`/api/v1/coingecko/search/${state.selectedChainId}?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  const hits = data.tokens || [];
+  renderLongTailTable(hits);
+
+  if (hits.length === 1) {
+    state.selectedTokenAddr = hits[0].address;
+    state.selectedTokenLabel = hits[0].symbol;
+    highlightSelectedRow();
+    await requestQuote();
+  }
+}
+
+async function requestQuote(opts = {}) {
+  if (!state.session) return;
+  const payToken = state.selectedTokenAddr || $("tokenSearchInput").value.trim();
+  if (!payToken) return;
+
+  const seq = ++state.quoteSeq;
+  const buyerAddress = state.selectedChainId === 101 ? state.solanaAccount : state.evmAccount;
+  if (!opts.silent) {
+    $("primaryActionBtn").disabled = true;
+    $("primaryActionBtn").textContent = "Calculating live rate...";
+    setStatus("");
+  }
+
+  try {
+    const res = await fetch(`/api/v1/checkout/sessions/${encodeURIComponent(state.session.id)}/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payChainId: state.selectedChainId,
+        payToken,
+        buyerAddress: buyerAddress || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (seq !== state.quoteSeq) return; // Discard stale response
+    if (!res.ok || !data.quote) {
+      throw new Error(data.error || "Unable to find a settlement route for this token.");
+    }
+
+    const q = data.quote;
+    state.activeQuote = q;
+    state.autoRefreshCountdown = AUTO_REFRESH_SECONDS;
+    $("quoteEmptyState").classList.add("hidden");
+    $("quoteSummaryBox").classList.remove("hidden");
+
+    const payNum = Number(q.estimatedPayAmountFormatted);
+    const payDisplay = `${Number.isFinite(payNum) ? payNum.toFixed(payNum < 1 ? 5 : 3) : q.estimatedPayAmountFormatted} ${q.payToken.symbol}`;
+    $("qPayChainLabel").textContent = `Buyer Pays (${q.payChain.name})`;
+    $("qPayAmt").textContent = payDisplay;
+    $("qSettleAmt").textContent = `${q.settlement.expectedUsdcFormatted} USDC`;
+    $("qEtaBadge").textContent = q.estimatedDurationText;
+
+    const cg = q.coingecko || {};
+    $("qCoingeckoBox").innerHTML = `
+      <div class="cg-intel-head">
+        <span>CoinGecko Onchain Verification</span>
+        ${cg.coingeckoUrl ? `<a href="${escapeHtml(cg.coingeckoUrl)}" target="_blank" rel="noreferrer">GeckoTerminal ↗</a>` : ""}
+      </div>
+      <div class="cg-stats num">
+        <div><span class="cg-stat-k">Spot Price</span><span class="cg-stat-v">${fmtUsd(cg.priceUsd)}</span></div>
+        <div><span class="cg-stat-k">DEX Liquidity</span><span class="cg-stat-v">${fmtUsd(cg.liquidityUsd)}</span></div>
+        <div><span class="cg-stat-k">24h Volume</span><span class="cg-stat-v">${fmtUsd(cg.volume24hUsd)}</span></div>
+      </div>
+      ${cg.lowLiquidityWarning ? `<div class="alert warn" style="margin-top:8px;padding:6px 8px;font-size:11px;">Thin DEX liquidity detected on CoinGecko. Expect slightly higher price impact.</div>` : ""}
+    `;
+
+    $("qStepsList").innerHTML = (q.steps || [])
+      .map(
+        (s) => `
+        <div class="timeline-step">
+          <div class="step-index">${s.stepNumber}</div>
+          <div>
+            <div class="step-title">${escapeHtml(s.title)}<span class="step-proto">${escapeHtml(s.protocol)}</span></div>
+            <div class="step-desc">${escapeHtml(s.detail)}</div>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+
+    $("primaryActionBtn").disabled = false;
+    $("primaryActionBtn").textContent = `Pay ${payDisplay}`;
+    state.quoteLockedAt = Date.now();
+    updateQrAndCopyPanel(q, payDisplay);
+    if (!$("paymentInvoiceModal").classList.contains("hidden")) {
+      populatePaymentInvoiceModal(q, payDisplay);
+      startQuoteCountdown();
+    }
+    if (!$("tab-checkout").classList.contains("hidden")) {
+      startAutoRefresh();
+    }
+  } catch (err) {
+    if (seq !== state.quoteSeq) return;
+    if (!opts.silent) {
+      state.activeQuote = null;
+      $("primaryActionBtn").disabled = true;
+      $("primaryActionBtn").textContent = "Route unavailable for this token";
+      setStatus(err.message || "Quote failed", "error");
+    }
+  }
+}
+
+// --- Solana Wallet Standard Discovery (identical to @solana/wallet-adapter-react) ---
+const discoveredStandardWallets = new Map();
+
+function registerStandardWallet(wallet) {
+  if (!wallet || !wallet.name || !wallet.features) return;
+  const chains = Array.isArray(wallet.chains) ? wallet.chains : [];
+  const isSolana =
+    chains.some((c) => typeof c === "string" && c.startsWith("solana:")) ||
+    Boolean(wallet.features["solana:signMessage"]) ||
+    Boolean(wallet.features["solana:signTransaction"]);
+  if (!isSolana) return;
+  if (!wallet.features["standard:connect"]) return;
+  discoveredStandardWallets.set(wallet.name.toLowerCase(), wallet);
+}
+
+// Listen for wallets registering via Wallet Standard & announce app readiness
+(function initWalletStandardDiscovery() {
+  const api = Object.freeze({
+    register(...wallets) {
+      for (const w of wallets) registerStandardWallet(w);
+      // If modal is currently open, refresh it live
+      if ($("solanaWalletModal") && !$("solanaWalletModal").classList.contains("hidden")) {
+        renderSolanaWalletModalList();
+      }
+      return () => {
+        for (const w of wallets) {
+          if (w?.name) discoveredStandardWallets.delete(w.name.toLowerCase());
+        }
+      };
+    },
+  });
+
+  window.addEventListener("wallet-standard:register-wallet", (event) => {
+    try {
+      if (typeof event.detail === "function") event.detail(api);
+    } catch {
+      // ignore malformed wallet registration
+    }
+  });
+
+  try {
+    window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
+  } catch {
+    // ignore
+  }
+})();
+
+// Official brand logos served locally from /public/wallets/
+const WALLET_LOGOS = {
+  phantom: "/wallets/phantom.png",
+  solflare: "/wallets/solflare.png",
+  backpack: "/wallets/backpack.png",
+  "okx wallet": "/wallets/okx.png",
+  metamask: "/wallets/metamask.png",
+  coinbase: "/wallets/coinbase.png",
+  rabby: "/wallets/rabby.png",
+};
+
+function getWalletLogo(name, providedIcon) {
+  if (providedIcon) return providedIcon;
+  const lower = String(name || "").toLowerCase();
+  if (WALLET_LOGOS[lower]) return WALLET_LOGOS[lower];
+  for (const [key, uri] of Object.entries(WALLET_LOGOS)) {
+    if (lower.includes(key.split(" ")[0])) return uri;
+  }
+  return "";
+}
+
+function getSolanaWalletAdapters() {
+  const byKey = new Map();
+
+  // 1. All Wallet Standard wallets (Phantom, Solflare, Backpack, Jupiter, OKX, Trust, Bitget, MetaMask Solana, etc.)
+  for (const [key, w] of discoveredStandardWallets.entries()) {
+    byKey.set(key, {
+      id: `std:${key}`,
+      name: w.name,
+      icon: getWalletLogo(w.name, w.icon),
+      monogram: w.name.slice(0, 2).toUpperCase(),
+      detected: true,
+      kind: "standard",
+      standardWallet: w,
+    });
+  }
+
+  // 2. Legacy injected fallbacks (in case an older wallet didn't emit Wallet Standard)
+  const legacyList = [
+    {
+      key: "phantom",
+      name: "Phantom",
+      monogram: "PH",
+      installUrl: "https://phantom.app/",
+      provider: window.phantom?.solana?.isPhantom ? window.phantom.solana : window.solana?.isPhantom ? window.solana : null,
+    },
+    {
+      key: "solflare",
+      name: "Solflare",
+      monogram: "SF",
+      installUrl: "https://solflare.com/",
+      provider: window.solflare?.isSolflare ? window.solflare : null,
+    },
+    {
+      key: "backpack",
+      name: "Backpack",
+      monogram: "BP",
+      installUrl: "https://backpack.app/",
+      provider: window.backpack?.solana || window.xnft?.solana || null,
+    },
+    {
+      key: "okx wallet",
+      name: "OKX Wallet",
+      monogram: "OX",
+      installUrl: "https://www.okx.com/web3",
+      provider: window.okxwallet?.solana || null,
+    },
+  ];
+
+  for (const l of legacyList) {
+    if (byKey.has(l.key)) continue;
+    byKey.set(l.key, {
+      id: `legacy:${l.key}`,
+      name: l.name,
+      icon: getWalletLogo(l.name, ""),
+      monogram: l.monogram,
+      installUrl: l.installUrl,
+      detected: Boolean(l.provider),
+      kind: "legacy",
+      provider: l.provider,
+    });
+  }
+
+  // Show all detected wallets first, then installable recommendations
+  return Array.from(byKey.values()).sort((a, b) => Number(b.detected) - Number(a.detected));
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary);
+}
+
+function setWalletModalStatus(msg, type = "") {
+  const el = $("walletModalStatus");
+  if (!msg) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.textContent = msg;
+  el.className = `alert ${type}`;
+  el.classList.remove("hidden");
+}
+
+// --- EIP-6963 EVM Wallet Discovery (MetaMask, Rabby, Rainbow, Coinbase, etc.) ---
+const discoveredEvmWallets = new Map();
+(function initEip6963Discovery() {
+  window.addEventListener("eip6963:announceProvider", (event) => {
+    const detail = event?.detail;
+    if (!detail?.info?.name || !detail?.provider) return;
+    discoveredEvmWallets.set(detail.info.name.toLowerCase(), {
+      id: `evm:${detail.info.rdns || detail.info.name}`,
+      name: detail.info.name,
+      icon: detail.info.icon || "",
+      provider: detail.provider,
+    });
+  });
+  try {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+  } catch {
+    // ignore
+  }
+})();
+
+function renderSolanaWalletModalList(includeEvm = false) {
+  const adapters = getSolanaWalletAdapters();
+  const solanaRows = adapters
+    .map((w) => {
+      const iconHtml = w.icon
+        ? `<img src="${escapeHtml(w.icon)}" alt="" style="width:26px;height:26px;border-radius:6px;object-fit:contain;" />`
+        : `<span class="wallet-badge">${escapeHtml(w.monogram)}</span>`;
+      return `
+        <button type="button" class="wallet-option" data-adapter-id="${escapeHtml(w.id)}">
+          <span class="wallet-option-left">
+            ${iconHtml}
+            <span>${escapeHtml(w.name)}</span>
+          </span>
+          <span class="tag ${w.detected ? "green" : ""}">${w.detected ? "Detected" : "Install ↗"}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  let evmSection = "";
+  if (includeEvm) {
+    const evmList = Array.from(discoveredEvmWallets.values());
+    if (evmList.length === 0 && window.ethereum) {
+      evmList.push({
+        id: "evm:injected",
+        name: window.ethereum.isMetaMask ? "MetaMask" : "Browser EVM Wallet",
+        icon: "",
+        provider: window.ethereum,
+      });
+    }
+    if (evmList.length > 0) {
+      const evmRows = evmList
+        .map((w) => {
+          const logo = getWalletLogo(w.name, w.icon);
+          const iconHtml = logo
+            ? `<img src="${escapeHtml(logo)}" alt="" style="width:26px;height:26px;border-radius:6px;object-fit:contain;" />`
+            : `<span class="wallet-badge">EV</span>`;
+          return `
+            <button type="button" class="wallet-option" data-evm-id="${escapeHtml(w.id)}">
+              <span class="wallet-option-left">
+                ${iconHtml}
+                <span>${escapeHtml(w.name)}</span>
+              </span>
+              <span class="tag">EVM</span>
+            </button>
+          `;
+        })
+        .join("");
+      evmSection = `
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;">
+          EVM Wallets (Pay From EVM Chains)
+        </div>
+        ${evmRows}
+      `;
+    }
+  }
+
+  $("solanaWalletList").innerHTML = `
+    <div style="font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;">
+      Solana Wallets (Merchant Sign-In &amp; Solana Pay)
+    </div>
+    ${solanaRows}
+    ${evmSection}
+  `;
+
+  $("solanaWalletList").querySelectorAll("[data-adapter-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const adapter = adapters.find((a) => a.id === btn.dataset.adapterId);
+      if (!adapter) return;
+      if (!adapter.detected) {
+        if (adapter.installUrl) window.open(adapter.installUrl, "_blank", "noreferrer");
+        return;
+      }
+      await authenticateWithSolanaAdapter(adapter);
+    });
+  });
+
+  $("solanaWalletList").querySelectorAll("[data-evm-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const evmList = Array.from(discoveredEvmWallets.values());
+      const picked = evmList.find((w) => w.id === btn.dataset.evmId) || { provider: window.ethereum, name: "EVM Wallet" };
+      try {
+        setWalletModalStatus(`Connecting to ${picked.name}...`);
+        const accounts = await picked.provider.request({ method: "eth_requestAccounts" });
+        state.evmAccount = accounts[0];
+        updateAuthHeaderButton();
+        closeSolanaWalletModal();
+      } catch (err) {
+        setWalletModalStatus(err.message || "EVM wallet connection cancelled", "error");
+      }
+    });
+  });
+}
+
+function openSolanaWalletModal(includeEvm = false) {
+  setWalletModalStatus("");
+  renderSolanaWalletModalList(includeEvm);
+  $("solanaWalletModal").classList.remove("hidden");
+}
+
+function closeSolanaWalletModal() {
+  $("solanaWalletModal").classList.add("hidden");
+}
+
+async function authenticateWithSolanaAdapter(adapter) {
+  try {
+    setWalletModalStatus(`Connecting to ${adapter.name}...`);
+    let pubkey = "";
+    let standardAccount = null;
+
+    if (adapter.kind === "standard") {
+      const connectFeature = adapter.standardWallet.features["standard:connect"];
+      const res = await connectFeature.connect();
+      const accounts = res?.accounts || adapter.standardWallet.accounts || [];
+      standardAccount =
+        accounts.find((a) => !a.chains || a.chains.some((c) => c.startsWith("solana:"))) || accounts[0];
+      pubkey = standardAccount?.address || "";
+      if (!pubkey) throw new Error(`No Solana account returned by ${adapter.name}.`);
+    } else {
+      const resp = await adapter.provider.connect();
+      pubkey = resp?.publicKey?.toString?.() || adapter.provider.publicKey?.toString?.() || "";
+      if (!pubkey) throw new Error(`Could not read public key from ${adapter.name}.`);
+    }
+
+    state.solanaAccount = pubkey;
+    state.solanaProvider = adapter;
+
+    // Step 1: Request one-time cryptographic nonce from backend
+    setWalletModalStatus("Requesting sign-in challenge...");
+    const nonceRes = await fetch("/api/v1/auth/nonce", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ walletAddress: pubkey }),
+    });
+    const nonceData = await nonceRes.json();
+    if (!nonceRes.ok || !nonceData.message) {
+      throw new Error(nonceData.error || "Failed to get sign-in challenge");
+    }
+
+    // Step 2: Sign challenge with Solana wallet (0 gas)
+    setWalletModalStatus(`Confirm free sign-in message in ${adapter.name} (0 gas)...`);
+    const encodedMsg = new TextEncoder().encode(nonceData.message);
+    let sigBytes;
+
+    if (adapter.kind === "standard") {
+      const signFeature = adapter.standardWallet.features["solana:signMessage"];
+      if (!signFeature) throw new Error(`${adapter.name} does not support solana:signMessage.`);
+      const outputs = await signFeature.signMessage({ account: standardAccount, message: encodedMsg });
+      const first = Array.isArray(outputs) ? outputs[0] : outputs;
+      sigBytes = first?.signature;
+      if (!sigBytes) throw new Error("Wallet did not return a signature.");
+    } else {
+      if (typeof adapter.provider.signMessage !== "function") {
+        throw new Error(`${adapter.name} does not support signMessage.`);
+      }
+      const signed = await adapter.provider.signMessage(encodedMsg, "utf8");
+      sigBytes = signed?.signature ? signed.signature : signed;
+    }
+
+    const signatureBase64 = bytesToBase64(sigBytes);
+
+    // Step 3: Verify Ed25519 signature & receive merchant session token
+    setWalletModalStatus("Verifying Ed25519 signature...");
+    const verifyRes = await fetch("/api/v1/auth/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ walletAddress: pubkey, signatureBase64 }),
+    });
+    const verifyData = await verifyRes.json();
+    if (!verifyRes.ok || !verifyData.token) {
+      throw new Error(verifyData.error || "Signature verification failed");
+    }
+
+    state.authToken = verifyData.token;
+    state.authWallet = verifyData.wallet;
+    sessionStorage.setItem("solify_auth_token", verifyData.token);
+
+    updateAuthHeaderButton();
+    closeSolanaWalletModal();
+    await syncMerchantConsoleAuth();
+  } catch (err) {
+    setWalletModalStatus(err.message || "Wallet authentication cancelled", "error");
+  }
+}
+
+function updateAuthHeaderButton() {
+  if (state.authWallet) {
+    $("connectWalletBtn").textContent = `SOL · ${shortAddr(state.authWallet)}`;
+  } else if (state.evmAccount) {
+    $("connectWalletBtn").textContent = `EVM · ${shortAddr(state.evmAccount)}`;
+  } else {
+    $("connectWalletBtn").textContent = "Connect Wallet";
+  }
+}
+
+async function restoreSolanaAuthSession() {
+  if (!state.authToken) {
+    renderMerchantAuthGate(false);
+    return;
+  }
+  try {
+    const res = await fetch("/api/v1/auth/me", {
+      headers: { Authorization: `Bearer ${state.authToken}` },
+    });
+    const data = await res.json();
+    if (res.ok && data.authenticated && data.wallet) {
+      state.authWallet = data.wallet;
+      state.solanaAccount = data.wallet;
+      updateAuthHeaderButton();
+      await syncMerchantConsoleAuth();
+      return;
+    }
+  } catch {
+    // fall through
+  }
+  state.authToken = null;
+  state.authWallet = null;
+  sessionStorage.removeItem("solify_auth_token");
+  renderMerchantAuthGate(false);
+}
+
+function renderMerchantAuthGate(isAuthed) {
+  $("merchantAuthGate").classList.toggle("hidden", isAuthed);
+  $("merchantConsoleUnlocked").classList.toggle("hidden", !isAuthed);
+}
+
+async function syncMerchantConsoleAuth() {
+  if (!state.authToken || !state.authWallet) {
+    renderMerchantAuthGate(false);
+    return;
+  }
+  renderMerchantAuthGate(true);
+  $("merchantAuthWalletLabel").textContent = state.authWallet;
+  const settlementInput = $("merchantSettlementInput");
+  if (settlementInput && !settlementInput.value.trim()) {
+    settlementInput.value = state.authWallet;
+  }
+  await loadOwnedStores();
+}
+
+async function loadOwnedStores() {
+  if (!state.authToken) return;
+  const res = await fetch("/api/v1/merchants/mine", {
+    headers: { Authorization: `Bearer ${state.authToken}` },
+  });
+  if (res.status === 401) {
+    await signOutMerchant();
+    return;
+  }
+  const data = await res.json();
+  state.ownedStores = data.stores || [];
+
+  const select = $("ownedStoreSelect");
+  if (!state.ownedStores.length) {
+    select.classList.add("hidden");
+    $("noOwnedStoresBox").classList.remove("hidden");
+    $("ownedStoreDetails").classList.add("hidden");
+    return;
+  }
+
+  select.classList.remove("hidden");
+  $("noOwnedStoresBox").classList.add("hidden");
+  $("ownedStoreDetails").classList.remove("hidden");
+
+  if (!state.ownedStores.some((s) => s.id === state.activeOwnedStoreId)) {
+    state.activeOwnedStoreId = state.ownedStores[0].id;
+  }
+
+  select.innerHTML = state.ownedStores
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
+    .join("");
+  select.value = state.activeOwnedStoreId;
+  state.revealSecret = false;
+  renderActiveOwnedStore();
+}
+
+function renderActiveOwnedStore() {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store) return;
+
+  $("statOrders").textContent = store.stats.paidOrders;
+  $("statUsdc").textContent = `$${store.stats.totalSettledUsdc.toFixed(2)}`;
+  $("statSessions").textContent = store.stats.totalSessions;
+  $("activePubKey").textContent = store.publishableKey;
+  $("activeSecKey").textContent = state.revealSecret
+    ? store.secretKey
+    : `${store.secretKey.slice(0, 14)}${"•".repeat(20)}`;
+  $("toggleSecretBtn").textContent = state.revealSecret ? "Hide" : "Reveal";
+
+  // Keep Integrate tab snippets synced with this merchant's real API key
+  const origin = window.location.origin;
+  $("embedHtmlCode").textContent =
+    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n>\n  Pay with Any Crypto\n</button>`;
+  $("embedCurlCode").textContent =
+    `curl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991"}'`;
+
+  const linksList = $("paymentLinksList");
+  if (linksList) {
+    linksList.innerHTML = (store.paymentLinks || []).length
+      ? store.paymentLinks
+          .map(
+            (l) => `
+            <div class="timeline-step" style="justify-content:space-between;align-items:center;">
+              <div style="min-width:0;">
+                <div class="step-title">${escapeHtml(l.title)} <span class="mono" style="color:var(--accent);">$${l.amountUsd.toFixed(2)} USDC</span></div>
+                <div class="step-desc mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(l.url)}</div>
+              </div>
+              <div class="row" style="flex-shrink:0;">
+                <button type="button" class="btn sm" data-copy-link="${escapeHtml(l.url)}">Copy</button>
+                <a href="/pay/${encodeURIComponent(l.id)}" class="btn sm" style="text-decoration:none;">Open ↗</a>
+              </div>
+            </div>
+          `
+          )
+          .join("")
+      : `<div style="color:var(--text-3);font-size:12px;">No 1-Link Payment URLs yet. Create one above!</div>`;
+
+    linksList.querySelectorAll("[data-copy-link]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(btn.dataset.copyLink);
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy"), 1400);
+      });
+    });
+  }
+
+  const list = $("recentSessionsList");
+  list.innerHTML = (store.sessions || []).length
+    ? store.sessions
+        .slice(0, 6)
+        .map(
+          (s) => `
+          <div class="timeline-step" style="justify-content:space-between;align-items:center;">
+            <div>
+              <div class="step-title">${escapeHtml(s.itemName)} <span class="mono" style="color:var(--accent);">$${s.amountUsd.toFixed(2)} USDC</span></div>
+              <div class="step-desc mono">${escapeHtml(s.id)} · ${escapeHtml(s.status)}</div>
+            </div>
+            <a href="/checkout/${encodeURIComponent(s.id)}" class="btn sm" style="text-decoration:none;">Open</a>
+          </div>
+        `
+        )
+        .join("")
+    : `<div style="color:var(--text-3);font-size:12px;">No checkout sessions yet for this store.</div>`;
+}
+
+async function signOutMerchant() {
+  if (state.authToken) {
+    await fetch("/api/v1/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${state.authToken}` },
+    }).catch(() => {});
+  }
+  state.authToken = null;
+  state.authWallet = null;
+  state.ownedStores = [];
+  state.activeOwnedStoreId = null;
+  sessionStorage.removeItem("solify_auth_token");
+  updateAuthHeaderButton();
+  renderMerchantAuthGate(false);
+}
+
+async function connectWallet() {
+  const onMerchantTab = !$("tab-merchant").classList.contains("hidden");
+  // Always show the wallet selector modal instead of auto-popping MetaMask
+  openSolanaWalletModal(!onMerchantTab);
+}
+
+function setPayModalStatus(msg, type = "") {
+  const el = $("payModalStatus");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.textContent = msg;
+  el.className = `alert ${type}`;
+  el.classList.remove("hidden");
+}
+
+function stopQuoteCountdown() {
+  if (state.quoteTimerId) {
+    clearInterval(state.quoteTimerId);
+    state.quoteTimerId = null;
+  }
+}
+
+function renderQuoteCountdown() {
+  const sec = Math.max(0, state.quoteSecondsLeft);
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  $("payTimerText").textContent = `${mm}:${ss}`;
+
+  const pct = (sec / QUOTE_LOCK_SECONDS) * 100;
+  const bar = $("payTimerBar");
+  bar.style.width = `${pct}%`;
+  bar.classList.remove("warn", "expired");
+
+  if (sec === 0) {
+    bar.classList.add("expired");
+    $("payTimerLabel").textContent = "Quote rate expired — refresh to lock new rate";
+    $("payTimerText").style.color = "var(--danger)";
+    $("confirmWalletPayBtn").disabled = true;
+    $("confirmWalletPayBtn").textContent = "Rate Expired";
+    $("refreshExpiredRateBtn").classList.remove("hidden");
+  } else if (sec <= 15) {
+    bar.classList.add("warn");
+    $("payTimerLabel").textContent = "Quote rate expiring soon";
+    $("payTimerText").style.color = "var(--warn)";
+  } else {
+    $("payTimerLabel").textContent = "Guaranteed ZipZap quote rate expires in";
+    $("payTimerText").style.color = "var(--accent)";
+  }
+}
+
+function startQuoteCountdown() {
+  stopQuoteCountdown();
+  const elapsed = state.quoteLockedAt ? Math.floor((Date.now() - state.quoteLockedAt) / 1000) : 0;
+  state.quoteSecondsLeft = Math.max(0, QUOTE_LOCK_SECONDS - elapsed);
+  if (state.quoteSecondsLeft === 0) state.quoteSecondsLeft = QUOTE_LOCK_SECONDS;
+
+  $("confirmWalletPayBtn").disabled = false;
+  $("confirmWalletPayBtn").textContent = "Approve & Pay in Wallet";
+  $("refreshExpiredRateBtn").classList.add("hidden");
+  renderQuoteCountdown();
+
+  state.quoteTimerId = setInterval(() => {
+    state.quoteSecondsLeft -= 1;
+    renderQuoteCountdown();
+    if (state.quoteSecondsLeft <= 0) {
+      stopQuoteCountdown();
+    }
+  }, 1000);
+}
+
+function populatePaymentInvoiceModal(q, payDisplay) {
+  $("payModalSubtitle").textContent = `${q.routeLabel} · ETA ${q.estimatedDurationText}`;
+  $("invPayChain").textContent = `You Pay (${q.payChain.name})`;
+  $("invPayAmt").textContent = payDisplay;
+  const cgPrice = q.coingecko?.priceUsd ? `1 ${q.payToken.symbol} ≈ ${fmtUsd(q.coingecko.priceUsd)}` : `Route via ZipZap SDK`;
+  $("invRateText").textContent = cgPrice;
+  $("invSettleAmt").textContent = `${q.settlement.expectedUsdcFormatted} USDC`;
+
+  $("payModalSteps").innerHTML = (q.steps || [])
+    .map(
+      (s) => `
+      <div class="timeline-step">
+        <div class="step-index">${s.stepNumber}</div>
+        <div>
+          <div class="step-title">${escapeHtml(s.title)}<span class="step-proto">${escapeHtml(s.protocol)}</span></div>
+          <div class="step-desc">${escapeHtml(s.detail)}</div>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function openPaymentInvoiceModal() {
+  const q = state.activeQuote;
+  if (!q) return;
+  const payNum = Number(q.estimatedPayAmountFormatted);
+  const payDisplay = `${Number.isFinite(payNum) ? payNum.toFixed(payNum < 1 ? 5 : 3) : q.estimatedPayAmountFormatted} ${q.payToken.symbol}`;
+  setPayModalStatus("");
+  switchPayMethod("wallet");
+  populatePaymentInvoiceModal(q, payDisplay);
+  updateQrAndCopyPanel(q, payDisplay);
+  $("paymentInvoiceModal").classList.remove("hidden");
+  startQuoteCountdown();
+}
+
+function closePaymentInvoiceModal() {
+  stopQuoteCountdown();
+  $("paymentInvoiceModal").classList.add("hidden");
+}
+
+async function handlePrimaryAction() {
+  if (!state.activeQuote) {
+    await requestQuote();
+    return;
+  }
+  // Open the single time-locked Payment Invoice Modal (Wallet / QR / Copy)
+  openPaymentInvoiceModal();
+}
+
+async function executeWalletPayment() {
+  const q = state.activeQuote;
+  if (!q) return;
+  if (state.quoteSecondsLeft <= 0) {
+    setPayModalStatus("Rate expired. Click Refresh Rate to lock a fresh ZipZap quote.", "warn");
+    return;
+  }
+  try {
+    $("confirmWalletPayBtn").disabled = true;
+    if (q.execution.vm === "evm") {
+      if (!state.evmAccount) {
+        if (!window.ethereum) throw new Error("No EVM wallet detected. Use Scan QR Code or Copy/Mobile tab.");
+        const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+        state.evmAccount = accounts[0];
+        updateAuthHeaderButton();
+      }
+      if (!state.evmAccount) return;
+
+      const chainHex = "0x" + q.payChain.chainId.toString(16);
+      try {
+        await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainHex }] });
+      } catch {
+        // wallet may already be on network
+      }
+
+      if (q.execution.preSwap?.transaction?.to) {
+        if (q.execution.preSwap.approvalTx) {
+          setPayModalStatus(`Step 1: Approve ${q.payToken.symbol} for ${q.execution.preSwap.dexLabel}...`);
+          await window.ethereum.request({
+            method: "eth_sendTransaction",
+            params: [{
+              from: state.evmAccount,
+              to: q.execution.preSwap.approvalTx.to,
+              data: q.execution.preSwap.approvalTx.data,
+              value: "0x" + BigInt(q.execution.preSwap.approvalTx.value || "0").toString(16),
+            }],
+          });
+          await new Promise((r) => setTimeout(r, 2500));
+        }
+        setPayModalStatus(`Pre-swap: Converting ${q.payToken.symbol} to ${q.execution.preSwap.bridgeTokenSymbol}...`);
+        await window.ethereum.request({
+          method: "eth_sendTransaction",
+          params: [{
+            from: state.evmAccount,
+            to: q.execution.preSwap.transaction.to,
+            data: q.execution.preSwap.transaction.data,
+            value: "0x" + BigInt(q.execution.preSwap.transaction.value || "0").toString(16),
+          }],
+        });
+        await new Promise((r) => setTimeout(r, 3500));
+      }
+
+      if (q.execution.approvalTx) {
+        setPayModalStatus("Confirm token approval in your wallet...");
+        await window.ethereum.request({
+          method: "eth_sendTransaction",
+          params: [{
+            from: state.evmAccount,
+            to: q.execution.approvalTx.to,
+            data: q.execution.approvalTx.data,
+            value: "0x" + BigInt(q.execution.approvalTx.value || "0").toString(16),
+          }],
+        });
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+
+      if (!q.execution.evmTransaction?.to) {
+        throw new Error("Click Refresh Rate after connecting your wallet to generate final transaction calldata.");
+      }
+
+      setPayModalStatus("Confirm bridge transaction in your wallet to settle Solana USDC...");
+      const txHash = await window.ethereum.request({
+        method: "eth_sendTransaction",
+        params: [{
+          from: state.evmAccount,
+          to: q.execution.evmTransaction.to,
+          data: q.execution.evmTransaction.data,
+          value: "0x" + BigInt(q.execution.evmTransaction.value || "0").toString(16),
+        }],
+      });
+
+      await fetch(`/api/v1/checkout/sessions/${encodeURIComponent(state.session.id)}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payChainId: q.payChain.chainId,
+          payChainName: q.payChain.name,
+          payTokenSymbol: q.payToken.symbol,
+          payTokenAddress: q.payToken.address,
+          payAmountFormatted: q.estimatedPayAmountFormatted,
+          routeLabel: q.routeLabel,
+          routeType: q.routeType,
+          txHash,
+          buyerAddress: state.evmAccount,
+        }),
+      });
+      stopQuoteCountdown();
+      setPayModalStatus(`Payment submitted (${shortAddr(txHash)}). Settling ${q.settlement.expectedUsdcFormatted} USDC to merchant on Solana.`, "ok");
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "solify:payment_submitted", sessionId: state.session.id, txHash }, "*");
+      }
+    } else {
+      if (!state.solanaAccount) {
+        closePaymentInvoiceModal();
+        openSolanaWalletModal(false);
+        return;
+      }
+      setPayModalStatus("Solana wallet connected. Click Refresh Rate or use the Solana Pay QR Code tab.", "ok");
+    }
+  } catch (err) {
+    setPayModalStatus(err.message || "Payment cancelled", "error");
+    if (state.quoteSecondsLeft > 0) $("confirmWalletPayBtn").disabled = false;
+  }
+}
+
+function updateQrAndCopyPanel(q, payDisplay) {
+  const checkoutUrl = `${window.location.origin}/checkout/${encodeURIComponent(state.session.id)}?chain=${q.payChain.chainId}`;
+  const isDirectSolanaUsdc = q.routeType === "solana_direct_usdc";
+
+  // 1. QR payload: Solana Pay URI for direct Solana USDC, or hosted mobile checkout URL for cross-chain / swaps
+  const qrPayload = isDirectSolanaUsdc
+    ? `solana:${q.settlement.merchantWallet}?amount=${q.settlement.targetUsdcFormatted}&spl-token=${q.settlement.tokenMint}&label=${encodeURIComponent(state.session.merchantName)}&message=${encodeURIComponent(state.session.itemName)}`
+    : checkoutUrl;
+
+  $("checkoutQrImg").src = `/api/v1/qr?text=${encodeURIComponent(qrPayload)}`;
+  $("qrCaptionTitle").textContent = isDirectSolanaUsdc
+    ? "Solana Pay QR Code (USDC)"
+    : `Scan to Pay from ${q.payChain.name}`;
+  $("qrCaptionSub").textContent = isDirectSolanaUsdc
+    ? "Scan with Phantom, Solflare, or Backpack mobile to send USDC directly."
+    : `Scan with your mobile wallet browser to execute ${q.payToken.symbol} -> Solana USDC automatically.`;
+
+  // 2. Copy address & exact amount
+  const targetAddress =
+    q.payChain.vm === "solana"
+      ? q.settlement.merchantWallet
+      : q.execution.evmTransaction?.to || q.settlement.merchantWallet;
+  $("copyAddrLabel").textContent =
+    q.payChain.vm === "solana"
+      ? "Merchant Solana USDC Wallet"
+      : `${q.payChain.name} Route Contract / Settlement`;
+  $("copyPayAddress").textContent = targetAddress;
+  $("copyPayAmount").textContent = payDisplay;
+
+  // 3. Network-aware Mobile Wallet Deep Link
+  const deepLinkEl = $("mobileWalletDeepLink");
+  if (q.payChain.vm === "solana") {
+    deepLinkEl.href = `https://phantom.app/ul/browse/${encodeURIComponent(checkoutUrl)}`;
+    deepLinkEl.textContent = "Open in Phantom Mobile ↗";
+  } else {
+    const bareUrl = checkoutUrl.replace(/^https?:\/\//, "");
+    deepLinkEl.href = `https://metamask.app.link/dapp/${bareUrl}`;
+    deepLinkEl.textContent = `Open in MetaMask (${q.payChain.name}) ↗`;
+  }
+}
+
+function switchPayMethod(method) {
+  document.querySelectorAll(".pay-method-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.payMethod === method);
+  });
+  $("payMethodWallet").classList.toggle("hidden", method !== "wallet");
+  $("payMethodQr").classList.toggle("hidden", method !== "qr");
+  $("payMethodCopy").classList.toggle("hidden", method !== "copy");
+}
+
+// Event bindings
+document.querySelectorAll(".nav-btn").forEach((b) => {
+  b.addEventListener("click", () => switchTab(b.dataset.tab));
+});
+$("heroLaunchMerchantBtn")?.addEventListener("click", () => switchTab("merchant"));
+$("heroTryDemoBtn")?.addEventListener("click", () => switchTab("checkout"));
+$("footerEmbedBtn")?.addEventListener("click", () => switchTab("embed"));
+$("footerMerchantBtn")?.addEventListener("click", () => switchTab("merchant"));
+$("demoCreateOwnStoreBtn")?.addEventListener("click", () => switchTab("merchant"));
+document.querySelector(".brand")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  switchTab("home");
+});
+
+$("chainDropdownTrigger").addEventListener("click", () => {
+  const menu = $("chainDropdownMenu");
+  menu.classList.toggle("hidden");
+  if (!menu.classList.contains("hidden")) $("chainSearchInput").focus();
+});
+
+document.addEventListener("click", (e) => {
+  if (!$("chainDropdownWrap").contains(e.target)) {
+    $("chainDropdownMenu").classList.add("hidden");
+  }
+});
+
+$("chainSearchInput").addEventListener("input", (e) => renderChainDropdown(e.target.value));
+$("searchTokenBtn").addEventListener("click", searchCoinGeckoTokens);
+$("tokenSearchInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    searchCoinGeckoTokens();
+  }
+});
+
+$("primaryActionBtn").addEventListener("click", handlePrimaryAction);
+$("confirmWalletPayBtn").addEventListener("click", executeWalletPayment);
+$("closePayModalBtn").addEventListener("click", closePaymentInvoiceModal);
+$("paymentInvoiceModal").addEventListener("click", (e) => {
+  if (e.target === $("paymentInvoiceModal")) closePaymentInvoiceModal();
+});
+$("refreshExpiredRateBtn").addEventListener("click", async () => {
+  setPayModalStatus("Refreshing live rate from ZipZap SDK...");
+  await requestQuote();
+  setPayModalStatus("Fresh rate locked for 60 seconds.", "ok");
+});
+$("refreshQuoteBtn").addEventListener("click", requestQuote);
+$("connectWalletBtn").addEventListener("click", connectWallet);
+$("openSolanaGateBtn").addEventListener("click", () => openSolanaWalletModal(false));
+$("closeWalletModalBtn").addEventListener("click", closeSolanaWalletModal);
+$("solanaWalletModal").addEventListener("click", (e) => {
+  if (e.target === $("solanaWalletModal")) closeSolanaWalletModal();
+});
+$("merchantSignOutBtn").addEventListener("click", signOutMerchant);
+
+$("ownedStoreSelect").addEventListener("change", (e) => {
+  state.activeOwnedStoreId = e.target.value;
+  state.revealSecret = false;
+  renderActiveOwnedStore();
+});
+
+$("toggleSecretBtn").addEventListener("click", () => {
+  state.revealSecret = !state.revealSecret;
+  renderActiveOwnedStore();
+});
+
+$("copySecretBtn").addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store) return;
+  await navigator.clipboard.writeText(store.secretKey);
+  $("copySecretBtn").textContent = "Copied";
+  setTimeout(() => ($("copySecretBtn").textContent = "Copy"), 1400);
+});
+
+$("rotateKeysBtn").addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store || !state.authToken) return;
+  if (!confirm(`Rotate API keys for "${store.name}"? Old keys will stop working immediately.`)) return;
+  const res = await fetch(`/api/v1/merchants/${encodeURIComponent(store.id)}/rotate-keys`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${state.authToken}` },
+  });
+  if (res.ok) {
+    await loadOwnedStores();
+  }
+});
+
+$("quickCreateSessionBtn").addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store || !state.authToken) return;
+  const res = await fetch("/api/v1/payment-links", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${state.authToken}`,
+    },
+    body: JSON.stringify({
+      merchantId: store.id,
+      title: $("quickItemName").value.trim() || "Order",
+      amountUsd: Number($("quickAmountUsd").value || 25),
+    }),
+  });
+  const data = await res.json();
+  if (res.ok && data.paymentLink) {
+    await loadOwnedStores();
+  }
+});
+
+$("createMerchantForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("merchantFormError").classList.add("hidden");
+  if (!state.authToken) {
+    openSolanaWalletModal();
+    return;
+  }
+  const body = Object.fromEntries(new FormData(e.target).entries());
+  const res = await fetch("/api/v1/merchants", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${state.authToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $("merchantFormError").textContent = data.error || "Could not create store";
+    $("merchantFormError").classList.remove("hidden");
+    return;
+  }
+  e.target.reset();
+  if (state.authWallet) $("merchantSettlementInput").value = state.authWallet;
+  state.activeOwnedStoreId = data.merchant.id;
+  await loadOwnedStores();
+});
+
+document.querySelectorAll(".pay-method-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchPayMethod(btn.dataset.payMethod));
+});
+
+$("copyPayAddrBtn")?.addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("copyPayAddress").textContent);
+  $("copyPayAddrBtn").textContent = "Copied";
+  setTimeout(() => ($("copyPayAddrBtn").textContent = "Copy"), 1400);
+});
+
+$("copyPayAmtBtn")?.addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("copyPayAmount").textContent);
+  $("copyPayAmtBtn").textContent = "Copied";
+  setTimeout(() => ($("copyPayAmtBtn").textContent = "Copy"), 1400);
+});
+
+document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const active = btn.dataset.snippetTab;
+    document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
+      b.classList.toggle("primary", b.dataset.snippetTab === active);
+    });
+    ["html", "react", "api"].forEach((t) => {
+      $(`snippet-${t}`)?.classList.toggle("hidden", t !== active);
+    });
+  });
+});
+
+document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const target = $(btn.dataset.copyTarget);
+    if (!target) return;
+    await navigator.clipboard.writeText(target.textContent);
+    const orig = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => (btn.textContent = orig), 1400);
+  });
+});
+
+(async () => {
+  const initRes = await initSession();
+  await loadChains();
+  await restoreSolanaAuthSession();
+  if (initRes?.autoQuote) {
+    await requestQuote();
+  }
+})();

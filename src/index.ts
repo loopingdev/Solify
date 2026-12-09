@@ -1,0 +1,484 @@
+import cors from "cors";
+import express, { type Request, type Response } from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import QRCode from "qrcode";
+import { z } from "zod";
+import { config, SOLANA_CHAIN_ID, SOLANA_USDC_MINT } from "./config.js";
+import { SolifyStoreDB } from "./db/store.js";
+import { SolanaWalletAuth } from "./services/auth.js";
+import { isValidSolanaWallet, SolifyPaymentService } from "./services/solify.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.resolve(__dirname, "../public");
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: "2mb" }));
+
+const db = new SolifyStoreDB();
+const solify = new SolifyPaymentService();
+const walletAuth = new SolanaWalletAuth();
+
+function extractApiKey(req: Request): string {
+  const header = req.header("x-api-key") || req.header("authorization") || "";
+  if (header.toLowerCase().startsWith("bearer ")) return header.slice(7).trim();
+  return header.trim();
+}
+
+// --- QR Code SVG Generator (Solana Pay / Mobile Wallet Scan) ---
+app.get("/api/v1/qr", async (req: Request, res: Response) => {
+  const text = typeof req.query.text === "string" ? req.query.text.trim() : "";
+  if (!text || text.length > 600) {
+    return res.status(400).json({ error: "Invalid QR payload" });
+  }
+  try {
+    const svg = await QRCode.toString(text, {
+      type: "svg",
+      margin: 2,
+      width: 220,
+      color: { dark: "#09090b", light: "#ffffff" },
+    });
+    res.setHeader("Content-Type", "image/svg+xml");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.send(svg);
+  } catch {
+    return res.status(500).json({ error: "Failed to generate QR code" });
+  }
+});
+
+// --- Health ---
+app.get("/api/v1/health", (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    service: "Solify — Any-Chain, Any-Token to Solana USDC Merchant Checkout",
+    settlement: {
+      chainId: SOLANA_CHAIN_ID,
+      chainName: "Solana Mainnet",
+      tokenSymbol: "USDC",
+      tokenMint: SOLANA_USDC_MINT,
+    },
+    coingeckoPlan: config.coingeckoPlan,
+    sdk: "@zipzap-protocol/sdk@1.6.1",
+  });
+});
+
+// --- Chains & Tokens (Powered by ZipZap SDK + CoinGecko API) ---
+app.get("/api/v1/chains", async (_req: Request, res: Response) => {
+  try {
+    const chains = await solify.getSupportedChains();
+    res.json({ totalChains: chains.length, chains });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load chains" });
+  }
+});
+
+app.get("/api/v1/tokens/:chainId", async (req: Request, res: Response) => {
+  const chainId = Number(req.params.chainId);
+  if (!Number.isInteger(chainId) || chainId <= 0) {
+    return res.status(400).json({ error: "Invalid chainId" });
+  }
+  const search = typeof req.query.search === "string" ? req.query.search : undefined;
+  try {
+    const tokens = await solify.getTokensForChain(chainId, search);
+    return res.json({ chainId, totalTokens: tokens.length, tokens });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to load tokens" });
+  }
+});
+
+// --- CoinGecko Long-Tail Onchain Data Endpoints ---
+app.get("/api/v1/coingecko/trending/:chainId", async (req: Request, res: Response) => {
+  const chainId = Number(req.params.chainId);
+  if (!Number.isInteger(chainId) || chainId <= 0) {
+    return res.status(400).json({ error: "Invalid chainId" });
+  }
+  try {
+    const tokens = await solify.coingecko.getTrendingLongTailTokens(chainId, 12);
+    return res.json({ chainId, poweredBy: "CoinGecko Pro Onchain API", total: tokens.length, tokens });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to fetch CoinGecko trending tokens" });
+  }
+});
+
+app.get("/api/v1/coingecko/search/:chainId", async (req: Request, res: Response) => {
+  const chainId = Number(req.params.chainId);
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (!Number.isInteger(chainId) || chainId <= 0 || !q) {
+    return res.status(400).json({ error: "Provide valid chainId and q query" });
+  }
+  try {
+    const tokens = await solify.coingecko.searchLongTailTokens(chainId, q, 8);
+    return res.json({ chainId, query: q, poweredBy: "CoinGecko Pro Onchain API", total: tokens.length, tokens });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "CoinGecko search failed" });
+  }
+});
+
+app.get("/api/v1/coingecko/token/:chainId/:address", async (req: Request, res: Response) => {
+  const chainId = Number(req.params.chainId);
+  const address = String(req.params.address || "").trim();
+  if (!Number.isInteger(chainId) || chainId <= 0 || address.length < 20) {
+    return res.status(400).json({ error: "Invalid chainId or token contract address" });
+  }
+  try {
+    const token = await solify.coingecko.lookupLongTailToken(chainId, address);
+    if (!token) {
+      return res.status(404).json({ error: "Token not found on CoinGecko Onchain API for this network" });
+    }
+    return res.json({ poweredBy: "CoinGecko Onchain API", token });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "CoinGecko lookup failed" });
+  }
+});
+
+// --- Solana Wallet Authentication (Ed25519 Sign-In, Zero Gas) ---
+app.post("/api/v1/auth/nonce", (req: Request, res: Response) => {
+  const walletAddress = String(req.body?.walletAddress || "").trim();
+  if (!walletAddress || !isValidSolanaWallet(walletAddress)) {
+    return res.status(400).json({ error: "Valid Solana wallet address is required." });
+  }
+  try {
+    const challenge = walletAuth.issueChallenge(walletAddress);
+    return res.json(challenge);
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || "Failed to create sign-in challenge" });
+  }
+});
+
+app.post("/api/v1/auth/verify", (req: Request, res: Response) => {
+  const walletAddress = String(req.body?.walletAddress || "").trim();
+  const signatureBase64 = String(req.body?.signatureBase64 || "").trim();
+  if (!walletAddress || !signatureBase64) {
+    return res.status(400).json({ error: "walletAddress and signatureBase64 are required." });
+  }
+  try {
+    const session = walletAuth.verifySignature({ walletAddress, signatureBase64 });
+    return res.json({ authenticated: true, ...session });
+  } catch (err: any) {
+    return res.status(401).json({ error: err?.message || "Signature verification failed" });
+  }
+});
+
+app.get("/api/v1/auth/me", (req: Request, res: Response) => {
+  const wallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!wallet) return res.status(401).json({ authenticated: false });
+  return res.json({ authenticated: true, wallet });
+});
+
+app.post("/api/v1/auth/logout", (req: Request, res: Response) => {
+  walletAuth.revoke(req.header("authorization"));
+  return res.json({ ok: true });
+});
+
+// --- Merchants (Strictly Gated Behind Solana Wallet Auth) ---
+const createMerchantSchema = z.object({
+  name: z.string().min(2).max(80),
+  description: z.string().max(300).optional(),
+  websiteUrl: z.string().url().optional().or(z.literal("")),
+  solanaSettlementWallet: z.string().min(32).max(64).optional(),
+  webhookUrl: z.string().url().optional().or(z.literal("")),
+});
+
+app.post("/api/v1/merchants", (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({
+      error: "Connect and sign in with your Solana wallet first to create a store and generate API keys.",
+    });
+  }
+
+  const parsed = createMerchantSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid merchant details", details: parsed.error.flatten() });
+  }
+
+  const settlementWallet = parsed.data.solanaSettlementWallet?.trim() || ownerWallet;
+  if (!isValidSolanaWallet(settlementWallet)) {
+    return res.status(400).json({
+      error: "Invalid Solana settlement wallet address. Please provide a valid base58 Solana public key.",
+    });
+  }
+
+  const merchant = db.createMerchant({
+    ownerWallet,
+    name: parsed.data.name,
+    description: parsed.data.description,
+    websiteUrl: parsed.data.websiteUrl,
+    solanaSettlementWallet: settlementWallet,
+    webhookUrl: parsed.data.webhookUrl,
+  });
+
+  return res.status(201).json({
+    merchant,
+    integration: {
+      embedScriptUrl: `${config.publicBaseUrl}/embed.js`,
+      htmlSnippet: `<script src="${config.publicBaseUrl}/embed.js"></script>\n<button data-solify-key="${merchant.publishableKey}" data-amount="25" data-item="Order #101">Pay with Any Crypto</button>`,
+      apiEndpoint: `${config.publicBaseUrl}/api/v1/checkout/sessions`,
+    },
+  });
+});
+
+app.get("/api/v1/merchants/mine", (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({ error: "Solana wallet authentication required." });
+  }
+
+  const stores = db.listMerchantsByOwner(ownerWallet).map((m) => {
+    const sessions = db.listSessionsForMerchant(m.id);
+    const paymentLinks = db.listPaymentLinksForMerchant(m.id).map((l) => ({
+      ...l,
+      url: `${config.publicBaseUrl}/pay/${l.id}`,
+    }));
+    const paidSessions = sessions.filter((s) => s.status === "settled" || s.status === "submitted");
+    const totalSettledUsdc = paidSessions.reduce((sum, s) => sum + s.amountUsd, 0);
+    return {
+      ...m,
+      stats: {
+        totalSessions: sessions.length,
+        paidOrders: paidSessions.length,
+        totalSettledUsdc: Number(totalSettledUsdc.toFixed(2)),
+      },
+      paymentLinks,
+      sessions,
+    };
+  });
+
+  return res.json({ wallet: ownerWallet, stores });
+});
+
+app.post("/api/v1/merchants/:merchantId/rotate-keys", (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({ error: "Solana wallet authentication required." });
+  }
+  const rotated = db.rotateMerchantKeys(String(req.params.merchantId), ownerWallet);
+  if (!rotated) {
+    return res.status(404).json({ error: "Store not found or not owned by this Solana wallet." });
+  }
+  return res.json({ merchant: rotated });
+});
+
+app.get("/api/v1/merchants", (_req: Request, res: Response) => {
+  res.json({ merchants: db.listMerchantsPublic() });
+});
+
+app.get("/api/v1/merchants/me", (req: Request, res: Response) => {
+  const apiKey = extractApiKey(req);
+  if (!apiKey) return res.status(401).json({ error: "Missing x-api-key header" });
+  const merchant = db.findMerchantByApiKey(apiKey);
+  if (!merchant) return res.status(401).json({ error: "Invalid API key" });
+
+  const sessions = db.listSessionsForMerchant(merchant.id);
+  const settledUsdc = sessions
+    .filter((s) => s.status === "settled" || s.status === "submitted")
+    .reduce((sum, s) => sum + s.amountUsd, 0);
+
+  return res.json({
+    merchant: {
+      id: merchant.id,
+      name: merchant.name,
+      description: merchant.description,
+      solanaSettlementWallet: merchant.solanaSettlementWallet,
+      settlementMint: merchant.settlementMint,
+      publishableKey: merchant.publishableKey,
+      createdAt: merchant.createdAt,
+    },
+    stats: {
+      totalSessions: sessions.length,
+      paidOrders: sessions.filter((s) => s.status === "settled" || s.status === "submitted").length,
+      totalSettledUsdc: Number(settledUsdc.toFixed(2)),
+    },
+    sessions,
+  });
+});
+
+// --- Checkout Sessions (Easy 1-Call Integration for Any Store) ---
+const createSessionSchema = z.object({
+  amountUsd: z.coerce.number().positive().max(1_000_000),
+  itemName: z.string().min(1).max(120),
+  itemDescription: z.string().max(300).optional(),
+  orderId: z.string().max(80).optional(),
+  successUrl: z.string().url().optional().or(z.literal("")),
+});
+
+app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
+  const apiKey = extractApiKey(req);
+  if (!apiKey) {
+    return res.status(401).json({ error: "Missing x-api-key header (use your Solify pk_solify_ or sk_solify_ key)" });
+  }
+  const merchant = db.findMerchantByApiKey(apiKey);
+  if (!merchant) {
+    return res.status(401).json({ error: "Invalid Solify API key" });
+  }
+  const parsed = createSessionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid checkout session payload", details: parsed.error.flatten() });
+  }
+
+  const session = db.createSession(merchant, parsed.data);
+  return res.status(201).json({
+    sessionId: session.id,
+    checkoutUrl: `${config.publicBaseUrl}/checkout/${session.id}`,
+    session,
+  });
+});
+
+app.get("/api/v1/checkout/sessions/:sessionId", (req: Request, res: Response) => {
+  const session = db.getSession(String(req.params.sessionId));
+  if (!session) return res.status(404).json({ error: "Checkout session not found" });
+  return res.json({ session });
+});
+
+const quoteSchema = z.object({
+  payChainId: z.coerce.number().int().positive(),
+  payToken: z.string().min(1).max(120),
+  buyerAddress: z.string().max(120).optional(),
+});
+
+app.post("/api/v1/checkout/sessions/:sessionId/quote", async (req: Request, res: Response) => {
+  const session = db.getSession(String(req.params.sessionId));
+  if (!session) return res.status(404).json({ error: "Checkout session not found" });
+
+  const parsed = quoteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid quote parameters", details: parsed.error.flatten() });
+  }
+
+  try {
+    const quote = await solify.quoteSessionPayment({
+      session,
+      payChainId: parsed.data.payChainId,
+      payToken: parsed.data.payToken,
+      buyerAddress: parsed.data.buyerAddress,
+    });
+    return res.json({ quote });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || "Unable to find a route to Solana USDC for this token/amount." });
+  }
+});
+
+const confirmSchema = z.object({
+  payChainId: z.coerce.number().int().positive(),
+  payChainName: z.string().min(1),
+  payTokenSymbol: z.string().min(1),
+  payTokenAddress: z.string().min(1),
+  payAmountFormatted: z.string().min(1),
+  routeLabel: z.string().min(1),
+  routeType: z.string().min(1),
+  txHash: z.string().min(10),
+  buyerAddress: z.string().min(10),
+});
+
+app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, res: Response) => {
+  const session = db.getSession(String(req.params.sessionId));
+  if (!session) return res.status(404).json({ error: "Checkout session not found" });
+
+  const parsed = confirmSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid payment confirmation payload" });
+  }
+
+  let explorerUrl: string | undefined;
+  let status: "submitted" | "settled" = "submitted";
+  try {
+    const txSt: any = await solify.zipzap.getTxStatus({
+      chainId: parsed.data.payChainId,
+      txHash: parsed.data.txHash,
+    });
+    explorerUrl = txSt?.explorerUrl;
+    if (txSt?.found && (txSt.status === "success" || txSt.status === "confirmed" || txSt.status === "finalized")) {
+      status = "settled";
+    }
+  } catch {
+    // Non-core EVM chains may not have a static RPC in ZipZapClient; keep submitted
+  }
+
+  const updated = db.updateSessionPayment(session.id, status, {
+    ...parsed.data,
+    submittedAt: new Date().toISOString(),
+    settledAt: status === "settled" ? new Date().toISOString() : undefined,
+    explorerUrl,
+  });
+
+  // Fire optional merchant webhook asynchronously
+  const merchant = db.findMerchantById(session.merchantId);
+  if (merchant?.webhookUrl) {
+    fetch(merchant.webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "checkout.payment_submitted", session: updated }),
+    }).catch(() => {});
+  }
+
+  return res.json({ session: updated });
+});
+
+// --- Reusable 1-Link Payment Links (Stripe Payment Links style: /pay/lnk_...) ---
+const createPaymentLinkSchema = z.object({
+  merchantId: z.string().min(4),
+  title: z.string().min(1).max(120),
+  description: z.string().max(300).optional(),
+  amountUsd: z.coerce.number().positive().max(1_000_000),
+});
+
+app.post("/api/v1/payment-links", (req: Request, res: Response) => {
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (!ownerWallet) {
+    return res.status(401).json({ error: "Connect and sign in with your Solana wallet to create a Payment Link." });
+  }
+  const parsed = createPaymentLinkSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid payment link details", details: parsed.error.flatten() });
+  }
+  const merchant = db.findMerchantById(parsed.data.merchantId);
+  if (!merchant || (merchant.ownerWallet || merchant.solanaSettlementWallet) !== ownerWallet) {
+    return res.status(404).json({ error: "Store not found or not owned by your connected Solana wallet." });
+  }
+  const link = db.createPaymentLink(merchant, parsed.data);
+  return res.status(201).json({
+    paymentLink: {
+      ...link,
+      url: `${config.publicBaseUrl}/pay/${link.id}`,
+    },
+  });
+});
+
+app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
+  const link = db.getPaymentLink(String(req.params.linkId));
+  if (!link) return res.status(404).json({ error: "Payment link not found or inactive." });
+  const merchant = db.findMerchantById(link.merchantId);
+  if (!merchant) return res.status(404).json({ error: "Merchant store not found." });
+
+  // Auto-create a fresh Checkout Session for this visitor so the 1-Link works for unlimited buyers
+  const session = db.createSession(merchant, {
+    amountUsd: link.amountUsd,
+    itemName: link.title,
+    itemDescription: link.description,
+    orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
+  });
+  return res.json({
+    paymentLink: { ...link, url: `${config.publicBaseUrl}/pay/${link.id}` },
+    session,
+  });
+});
+
+// --- Static Frontend & Drop-in Embed ---
+app.use(express.static(publicDir));
+
+app.get("/pay/:linkId", (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
+app.get("/checkout/:sessionId", (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
+app.get("*", (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
+app.listen(config.port, () => {
+  console.log(`⚡ Solify running at ${config.publicBaseUrl} (Settlement: Solana USDC · Data: CoinGecko API)`);
+});

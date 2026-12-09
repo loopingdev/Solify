@@ -1,0 +1,48 @@
+{
+  "name": "solify",
+  "version": "1.0.0",
+  "description": "Any-Chain, Any-Long-Tail-Token Crypto Checkout settling in Solana USDC — powered by @zipzap-protocol/sdk and CoinGecko API",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "solify",
+    "solana",
+    "usdc",
+    "coingecko",
+    "long-tail",
+    "zipzap",
+    "cross-chain",
+    "merchant-checkout",
+    "payments"
+  ],
+  "author": "ZipZap Protocol",
+  "license": "MIT",
+  "dependencies": {
+    "@solana/web3.js": "^1.95.8",
+    "@types/qrcode": "^1.5.6",
+    "@zipzap-protocol/sdk": "^1.6.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "tweetnacl": "^1.0.3",
+    "viem": "^2.21.54",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  }
+}

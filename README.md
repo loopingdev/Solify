@@ -1,0 +1,71 @@
+# Solify ⚡
+
+> **Accept Any Long-Tail Token Across 50+ Chains. Settle in Solana USDC.**
+> Built for the **CoinGecko Long Tail Hackathon** — powered by **CoinGecko API** (Onchain & Price Data) and **`@zipzap-protocol/sdk`**.
+
+---
+
+## Why Solify?
+
+Long-tail token holders sit on billions in value across Solana memecoins, Base/Arbitrum/Kaia/Avalanche ecosystem tokens, and emerging L2s — but merchants only want **one clean, stable settlement asset: USDC on Solana**.
+
+**Solify** is a Stripe-simple merchant gateway that lets **any store** integrate crypto checkout in 10 seconds using an API key or 1-line `<script>` tag:
+
+1. **Merchant sets a Solana USDC wallet** (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) and receives `pk_solify_...` / `sk_solify_...` API keys.
+2. **Buyer picks any of 50+ verified mainnets** and pays with **any token** — including live **CoinGecko trending long-tail tokens** or any pasted contract address.
+3. **CoinGecko API powers all token intelligence:** live USD pricing, 24h change, DEX pool liquidity (`reserve_in_usd`), 24h volume, verified logos, and thin-liquidity safety warnings.
+4. **`@zipzap-protocol/sdk` handles universal routing to Solana USDC:**
+   - **Direct Solana USDC** -> SPL transfer
+   - **Solana Long-Tail SPL -> USDC** -> Atomic Jupiter SVM swap
+   - **Cross-Chain Direct -> Solana USDC** -> LI.FI / Relay / deBridge DLN
+   - **Non-Bridgeable Token -> Same-Chain Pre-Swap -> Bridge to Solana USDC** (via `ZipZapRouter` on core chains OR same-chain LI.FI/Relay swap on any of the 50+ mainnets)
+   - **Isolated Chain -> Multi-Hop Cross-Chain Bridge** (`Source -> Arbitrum/Base USDC -> Solana USDC`)
+
+---
+
+## 1-Line Store Integration
+
+Drop this into **any** storefront (Shopify, WooCommerce, Webflow, React, or plain HTML):
+
+```html
+<script src="http://localhost:4200/embed.js"></script>
+<button
+  data-solify-key="pk_solify_demo_hackathon_2026"
+  data-amount="25"
+  data-item="Solana Merch Pack"
+>
+  Pay with Any Crypto (Settles in Solana USDC)
+</button>
+```
+
+Or create hosted checkout links via REST API:
+
+```bash
+curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: sk_solify_demo_hackathon_2026" \
+  -d '{"amountUsd": 49, "itemName": "Pro License", "orderId": "ORD-101"}'
+```
+
+---
+
+## Quick Start
+
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Open `http://localhost:4200`.
+
+### CoinGecko API Configuration
+Solify works out-of-the-box in `keyless` mode (CoinGecko Public + GeckoTerminal Onchain API) and supports Demo/Pro keys in `.env`:
+```env
+COINGECKO_PLAN=demo   # keyless | demo | pro
+COINGECKO_API_KEY=CG-...
+```
+
+## License
+
+MIT
