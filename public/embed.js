@@ -1,17 +1,24 @@
 /**
  * Solify Checkout JS Library & 1-Line Drop-In Widget
  *
- * 1) Zero-code HTML button:
+ * 1) Zero-code HTML button (ad-hoc OR stock-tracked product):
  *    <script src="http://localhost:4200/embed.js"></script>
  *    <button data-solify-key="pk_solify_..." data-amount="25" data-item="Pro Plan" data-chain="1" data-expires="15">
  *      Pay with Any Crypto
+ *    </button>
+ *    <!-- Or stock-tracked product (auto-fills price & reserves stock for 15m): -->
+ *    <button data-solify-key="pk_solify_..." data-solify-product="prod_..." data-quantity="1">
+ *      Buy Limited Drop
  *    </button>
  *
  * 2) JavaScript / React / Next.js SDK:
  *    window.Solify.openCheckout({
  *      apiKey: "pk_solify_...",
- *      amountUsd: 49,
+ *      productId: "prod_...",   // Optional: stock-tracked product (or pass amountUsd + itemName)
+ *      quantity: 1,             // Optional: defaults to 1
+ *      amountUsd: 49,           // Required if productId is not provided
  *      itemName: "Pro Plan",
+ *      metadata: { sku: "PRO-1" }, // Optional key-value pairs echoed in webhooks
  *      defaultChainId: 1,       // Ethereum Mainnet (optional)
  *      expiresInMinutes: 15,    // Unique session link TTL (default 15m)
  *      onSuccess: ({ sessionId, txHash }) => { ... },
@@ -25,9 +32,23 @@
   const baseUrl = scriptEl && scriptEl.src ? new URL(scriptEl.src).origin : window.location.origin;
 
   async function createSession(opts) {
-    const { apiKey, amountUsd, itemName, orderId, successUrl, expiresInMinutes } = opts || {};
-    if (!apiKey || !amountUsd) {
-      throw new Error("Solify: apiKey (data-solify-key) and amountUsd (data-amount) are required.");
+    const { apiKey, productId, quantity, amountUsd, itemName, orderId, successUrl, expiresInMinutes, metadata } = opts || {};
+    if (!apiKey || (!productId && !amountUsd)) {
+      throw new Error("Solify: apiKey (data-solify-key) and either productId (data-solify-product) or amountUsd (data-amount) are required.");
+    }
+    const payload = {
+      orderId: orderId || undefined,
+      successUrl: successUrl || undefined,
+      expiresInMinutes: expiresInMinutes ? Number(expiresInMinutes) : undefined,
+      metadata: metadata || undefined,
+    };
+    if (productId) {
+      payload.productId = String(productId).trim();
+      if (quantity) payload.quantity = Number(quantity);
+      if (itemName) payload.itemName = itemName;
+    } else {
+      payload.amountUsd = Number(amountUsd);
+      payload.itemName = itemName || "Store Order";
     }
     const res = await fetch(`${baseUrl}/api/v1/checkout/sessions`, {
       method: "POST",
@@ -35,19 +56,25 @@
         "Content-Type": "application/json",
         "x-api-key": apiKey,
       },
-      body: JSON.stringify({
-        amountUsd: Number(amountUsd),
-        itemName: itemName || "Store Order",
-        orderId: orderId || undefined,
-        successUrl: successUrl || undefined,
-        expiresInMinutes: expiresInMinutes ? Number(expiresInMinutes) : undefined,
-      }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok || !data.checkoutUrl) {
-      throw new Error(data.error || "Failed to create Solify checkout session");
+      const err = new Error(data.error || "Failed to create Solify checkout session");
+      err.code = data.code;
+      err.availableStock = data.availableStock;
+      throw err;
     }
     return data;
+  }
+
+  async function getProduct(productId) {
+    const res = await fetch(`${baseUrl}/api/v1/products/${encodeURIComponent(productId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.product) {
+      throw new Error(data.error || "Product not found");
+    }
+    return data.product;
   }
 
   async function getSessionStatus(sessionId) {
@@ -135,8 +162,10 @@
     e.preventDefault();
     openSolifyCheckout({
       apiKey: btn.getAttribute("data-solify-key"),
+      productId: btn.getAttribute("data-solify-product") || undefined,
+      quantity: btn.getAttribute("data-quantity") ? Number(btn.getAttribute("data-quantity")) : undefined,
       amountUsd: btn.getAttribute("data-amount"),
-      itemName: btn.getAttribute("data-item") || btn.textContent.trim(),
+      itemName: btn.getAttribute("data-item") || (btn.getAttribute("data-solify-product") ? undefined : btn.textContent.trim()),
       orderId: btn.getAttribute("data-order-id"),
       successUrl: btn.getAttribute("data-success-url"),
       defaultChainId: btn.getAttribute("data-chain") ? Number(btn.getAttribute("data-chain")) : undefined,
@@ -147,6 +176,7 @@
   window.Solify = {
     createSession,
     getSessionStatus,
+    getProduct,
     openCheckout: openSolifyCheckout,
   };
 })();

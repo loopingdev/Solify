@@ -47,6 +47,26 @@ curl -X POST http://localhost:4200/api/v1/checkout/sessions \
   -d '{"amountUsd": 49, "itemName": "Pro License", "orderId": "ORD-101"}'
 ```
 
+### Optional Products & Stock Inventory API
+
+Merchants with limited-stock items can optionally track inventory directly in Solify (omit `stock` or set `stock: null` for unlimited items):
+
+```bash
+# 1. Create a stock-tracked product (stock: null = unlimited)
+curl -X POST http://localhost:4200/api/v1/products \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: sk_solify_demo_hackathon_2026" \
+  -d '{"name": "Limited Hardware Key", "amountUsd": 45, "stock": 25, "sku": "HW-01", "maxPerOrder": 5}'
+
+# 2. Create a checkout session bound to productId (soft-reserves stock for 15m; returns 409 if sold out)
+curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: pk_solify_demo_hackathon_2026" \
+  -d '{"productId": "prod_...", "quantity": 1, "metadata": {"cartId": "c_123"}}'
+```
+
+Or use the drop-in HTML button with `data-solify-product="prod_..."` (`data-amount` is auto-filled from the product). Open sessions reserve stock for 15 minutes, increment `soldCount` on `checkout.session.settled`, auto-release on `checkout.session.expired`, and emit `product.stock_updated` / `product.out_of_stock` signed webhooks.
+
 ---
 
 ## Quick Start

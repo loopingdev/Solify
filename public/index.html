@@ -433,6 +433,10 @@
               <span>1-Link Payment URLs</span>
               <span class="subnav-count mono" id="linksCountBadge">0</span>
             </button>
+            <button type="button" class="subnav-btn" data-merchant-sub="products">
+              <span>Products &amp; Stock</span>
+              <span class="subnav-count mono" id="productsCountBadge">0</span>
+            </button>
             <button type="button" class="subnav-btn" data-merchant-sub="webhooks">
               <span>Webhooks</span>
               <span class="subnav-count mono" id="webhooksCountBadge">0</span>
@@ -581,6 +585,65 @@
           </div>
         </div>
 
+        <!-- SUB-VIEW 3B: PRODUCTS & OPTIONAL STOCK INVENTORY -->
+        <div id="merchant-sub-products" class="hidden">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Create Product (Optional Stock)</h2>
+                <span class="tag">15m Soft-Reservation</span>
+              </div>
+              <p style="margin:0 0 12px;font-size:13px;color:var(--text-2);">
+                Leave <strong>Stock</strong> blank for unlimited items, or set a limit. Open 15-minute checkout sessions
+                soft-reserve units and auto-release if expired.
+              </p>
+
+              <label class="section-label">Product Name</label>
+              <input class="input" id="prodNameInput" placeholder="e.g. Limited Hardware Key" />
+
+              <div class="grid-2" style="gap:10px;margin-top:8px;">
+                <div>
+                  <label class="section-label" style="margin-top:0;">Price (USD)</label>
+                  <input class="input num" id="prodAmountInput" type="number" step="0.01" min="0.01" value="45" />
+                </div>
+                <div>
+                  <label class="section-label" style="margin-top:0;">Stock (Optional)</label>
+                  <input class="input num" id="prodStockInput" type="number" step="1" min="0"
+                    placeholder="Unlimited" />
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:10px;margin-top:8px;">
+                <div>
+                  <label class="section-label" style="margin-top:0;">SKU (Optional)</label>
+                  <input class="input mono" id="prodSkuInput" placeholder="e.g. HW-KEY-01" />
+                </div>
+                <div>
+                  <label class="section-label" style="margin-top:0;">Max Per Order (Optional)</label>
+                  <input class="input num" id="prodMaxPerOrderInput" type="number" step="1" min="1"
+                    placeholder="No limit" />
+                </div>
+              </div>
+
+              <button type="button" class="btn primary" id="createProductBtn"
+                style="width:100%;margin-top:16px;height:40px;">
+                Create Product
+              </button>
+              <div id="productFormStatus" class="alert hidden" style="margin-top:10px;"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">Catalog &amp; Live Inventory</h2>
+                <span class="tag">REST API + Embed</span>
+              </div>
+              <div id="productsInventoryList" class="timeline">
+                <div style="color:var(--text-3);font-size:12px;">No products yet. Create one on the left!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- SUB-VIEW 4: WEBHOOKS & EVENT DELIVERY -->
         <div id="merchant-sub-webhooks" class="hidden">
           <div class="grid-2">
@@ -612,6 +675,8 @@
                 <span class="tag mono">checkout.session.submitted</span>
                 <span class="tag green mono">checkout.session.settled</span>
                 <span class="tag mono">checkout.session.expired</span>
+                <span class="tag mono">product.stock_updated</span>
+                <span class="tag mono">product.out_of_stock</span>
               </div>
 
               <div class="row-between">

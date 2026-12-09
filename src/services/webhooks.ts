@@ -1,14 +1,16 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 import crypto from "node:crypto";
 import { config, SOLANA_CHAIN_ID, SOLANA_USDC_MINT } from "../config.js";
-import type { CheckoutSession, MerchantStore, SolifyStoreDB, WebhookDelivery } from "../db/store.js";
+import type { CheckoutSession, MerchantStore, ProductWithInventory, SolifyStoreDB, WebhookDelivery } from "../db/store.js";
 import type { SolifyPaymentService } from "./solify.js";
 
 export type SolifyWebhookEvent =
   | "checkout.session.created"
   | "checkout.session.submitted"
   | "checkout.session.settled"
-  | "checkout.session.expired";
+  | "checkout.session.expired"
+  | "product.stock_updated"
+  | "product.out_of_stock";
 
 type SessionListener = (payload: { event: SolifyWebhookEvent; session: CheckoutSession }) => void;
 
@@ -81,6 +83,51 @@ export class WebhookAndSettlementService {
       createdAt: new Date().toISOString(),
       data: { session },
     }, session.id);
+
+    // If this session is tied to a stock-tracked product, emit inventory webhooks on stock state transitions
+    if (
+      session.productId &&
+      (event === "checkout.session.created" ||
+        event === "checkout.session.settled" ||
+        event === "checkout.session.expired")
+    ) {
+      const product = this.db.getProductWithInventory(session.productId);
+      if (product && product.stock !== null) {
+        await this.emitProductInventoryEvents(merchant, product, session.id);
+      }
+    }
+  }
+
+  public async emitProductInventoryEvents(
+    merchant: MerchantStore,
+    product: ProductWithInventory,
+    sessionId?: string
+  ): Promise<void> {
+    if (!merchant.webhookUrl) return;
+    await this.deliverWebhookWithRetry(
+      merchant,
+      "product.stock_updated",
+      {
+        id: `evt_${crypto.randomBytes(8).toString("hex")}`,
+        event: "product.stock_updated",
+        createdAt: new Date().toISOString(),
+        data: { product },
+      },
+      sessionId
+    );
+    if (product.stock !== null && product.availableStock === 0) {
+      await this.deliverWebhookWithRetry(
+        merchant,
+        "product.out_of_stock",
+        {
+          id: `evt_${crypto.randomBytes(8).toString("hex")}`,
+          event: "product.out_of_stock",
+          createdAt: new Date().toISOString(),
+          data: { product },
+        },
+        sessionId
+      );
+    }
   }
 
   public async sendTestWebhook(merchant: MerchantStore): Promise<WebhookDelivery> {

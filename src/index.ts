@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { config, SOLANA_CHAIN_ID, SOLANA_USDC_MINT } from "./config.js";
-import { SolifyStoreDB } from "./db/store.js";
+import { InventoryError, type MerchantStore, SolifyStoreDB } from "./db/store.js";
 import { SolanaWalletAuth } from "./services/auth.js";
 import { isValidSolanaWallet, SolifyPaymentService } from "./services/solify.js";
 import { WebhookAndSettlementService } from "./services/webhooks.js";
@@ -264,6 +264,7 @@ app.get("/api/v1/merchants/mine", (req: Request, res: Response) => {
         totalSettledUsdc: Number(totalSettledUsdc.toFixed(2)),
       },
       paymentLinks,
+      products: db.listProductsForMerchant(m.id),
       sessions,
       webhookDeliveries: db.listWebhookDeliveries(m.id, 25),
     };
@@ -358,15 +359,158 @@ app.get("/api/v1/merchants/me", (req: Request, res: Response) => {
   });
 });
 
-// --- Checkout Sessions (Easy 1-Call Integration for Any Store) ---
-const createSessionSchema = z.object({
+// --- Optional Products & Stock Inventory API ---
+function resolveMerchantForWrite(req: Request, explicitMerchantId?: string): MerchantStore | null {
+  const apiKey = extractApiKey(req);
+  if (apiKey && apiKey.startsWith("sk_solify_")) {
+    const merchant = db.findMerchantByApiKey(apiKey);
+    if (merchant && (!explicitMerchantId || merchant.id === explicitMerchantId)) {
+      return merchant;
+    }
+  }
+  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+  if (ownerWallet) {
+    if (explicitMerchantId) {
+      const m = db.findMerchantById(explicitMerchantId);
+      if (m && (m.ownerWallet || m.solanaSettlementWallet) === ownerWallet) return m;
+      return null;
+    }
+    const owned = db.listMerchantsByOwner(ownerWallet);
+    return owned[0] || null;
+  }
+  return null;
+}
+
+const metadataSchema = z.record(z.string().max(64), z.string().max(256)).optional();
+
+const createProductSchema = z.object({
+  merchantId: z.string().min(4).optional(),
+  name: z.string().min(1).max(120),
+  description: z.string().max(300).optional(),
+  sku: z.string().max(64).optional(),
   amountUsd: z.coerce.number().positive().max(1_000_000),
-  itemName: z.string().min(1).max(120),
-  itemDescription: z.string().max(300).optional(),
-  orderId: z.string().max(80).optional(),
-  successUrl: z.string().url().optional().or(z.literal("")),
-  expiresInMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+  stock: z.union([z.coerce.number().int().min(0).max(10_000_000), z.null()]).optional(),
+  maxPerOrder: z.coerce.number().int().min(1).max(10_000).optional(),
+  active: z.boolean().optional(),
+  metadata: metadataSchema,
 });
+
+const updateProductSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  description: z.string().max(300).nullable().optional(),
+  sku: z.string().max(64).nullable().optional(),
+  amountUsd: z.coerce.number().positive().max(1_000_000).optional(),
+  stock: z.union([z.coerce.number().int().min(0).max(10_000_000), z.null()]).optional(),
+  stockDelta: z.coerce.number().int().min(-1_000_000).max(1_000_000).optional(),
+  maxPerOrder: z.union([z.coerce.number().int().min(1).max(10_000), z.null()]).optional(),
+  active: z.boolean().optional(),
+  metadata: z.record(z.string().max(64), z.string().max(256)).nullable().optional(),
+});
+
+app.post("/api/v1/products", (req: Request, res: Response) => {
+  const parsed = createProductSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid product payload", details: parsed.error.flatten() });
+  }
+  const merchant = resolveMerchantForWrite(req, parsed.data.merchantId);
+  if (!merchant) {
+    return res.status(401).json({
+      error: "Authentication required. Pass your Secret API key (sk_solify_...) via x-api-key or sign in with your Solana wallet.",
+    });
+  }
+  const product = db.createProduct(merchant, parsed.data);
+  return res.status(201).json({ product });
+});
+
+app.get("/api/v1/products", (req: Request, res: Response) => {
+  const apiKey = extractApiKey(req);
+  let merchant: MerchantStore | undefined;
+  if (apiKey && (apiKey.startsWith("pk_solify_") || apiKey.startsWith("sk_solify_"))) {
+    merchant = db.findMerchantByApiKey(apiKey);
+  }
+  if (!merchant) {
+    const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+    const merchantId = typeof req.query.merchantId === "string" ? req.query.merchantId.trim() : "";
+    if (ownerWallet) {
+      if (merchantId) {
+        const m = db.findMerchantById(merchantId);
+        if (m && (m.ownerWallet || m.solanaSettlementWallet) === ownerWallet) merchant = m;
+      } else {
+        merchant = db.listMerchantsByOwner(ownerWallet)[0];
+      }
+    }
+  }
+  if (!merchant) {
+    return res.status(401).json({ error: "Missing valid x-api-key (pk_solify_ or sk_solify_) or Solana wallet auth." });
+  }
+  return res.json({
+    merchantId: merchant.id,
+    products: db.listProductsForMerchant(merchant.id),
+  });
+});
+
+app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
+  const product = db.getProductWithInventory(String(req.params.productId));
+  if (!product) {
+    return res.status(404).json({ error: "Product not found" });
+  }
+  return res.json({ product });
+});
+
+app.patch("/api/v1/products/:productId", (req: Request, res: Response) => {
+  const existing = db.getProductWithInventory(String(req.params.productId));
+  if (!existing) {
+    return res.status(404).json({ error: "Product not found" });
+  }
+  const merchant = resolveMerchantForWrite(req, existing.merchantId);
+  if (!merchant) {
+    return res.status(401).json({
+      error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
+    });
+  }
+  const parsed = updateProductSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid product update payload", details: parsed.error.flatten() });
+  }
+  const updated = db.updateProduct(existing.id, merchant.id, parsed.data);
+  if (!updated) return res.status(404).json({ error: "Product not found" });
+  if (parsed.data.stock !== undefined || parsed.data.stockDelta !== undefined) {
+    webhooks.emitProductInventoryEvents(merchant, updated).catch(() => {});
+  }
+  return res.json({ product: updated });
+});
+
+app.delete("/api/v1/products/:productId", (req: Request, res: Response) => {
+  const existing = db.getProductWithInventory(String(req.params.productId));
+  if (!existing) {
+    return res.status(404).json({ error: "Product not found" });
+  }
+  const merchant = resolveMerchantForWrite(req, existing.merchantId);
+  if (!merchant) {
+    return res.status(401).json({
+      error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
+    });
+  }
+  db.deleteProduct(existing.id, merchant.id);
+  return res.json({ deleted: true, productId: existing.id });
+});
+
+// --- Checkout Sessions (Easy 1-Call Integration for Any Store) ---
+const createSessionSchema = z
+  .object({
+    productId: z.string().min(4).max(80).optional(),
+    quantity: z.coerce.number().int().min(1).max(10_000).optional(),
+    amountUsd: z.coerce.number().positive().max(1_000_000).optional(),
+    itemName: z.string().min(1).max(120).optional(),
+    itemDescription: z.string().max(300).optional(),
+    orderId: z.string().max(80).optional(),
+    successUrl: z.string().url().optional().or(z.literal("")),
+    expiresInMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+    metadata: metadataSchema,
+  })
+  .refine((data) => Boolean(data.productId) || (Boolean(data.amountUsd) && Boolean(data.itemName)), {
+    message: "Provide either productId or both amountUsd and itemName.",
+  });
 
 app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
   const apiKey = extractApiKey(req);
@@ -382,13 +526,28 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
     return res.status(400).json({ error: "Invalid checkout session payload", details: parsed.error.flatten() });
   }
 
-  const session = db.createSession(merchant, parsed.data);
+  let session;
+  try {
+    session = db.createSession(merchant, parsed.data);
+  } catch (err: any) {
+    if (err instanceof InventoryError) {
+      return res.status(err.statusCode).json({
+        error: err.message,
+        code: err.code,
+        availableStock: err.availableStock,
+      });
+    }
+    return res.status(400).json({ error: err?.message || "Failed to create checkout session" });
+  }
+
   webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
   return res.status(201).json({
     sessionId: session.id,
     checkoutUrl: `${config.publicBaseUrl}/checkout/${session.id}`,
     expiresAt: session.expiresAt,
     session,
+    ...(product ? { product } : {}),
   });
 });
 

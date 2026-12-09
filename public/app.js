@@ -1230,7 +1230,7 @@ function switchMerchantSubTab(subName) {
   document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
     b.classList.toggle("active", b.dataset.merchantSub === subName);
   });
-  ["overview", "orders", "links", "webhooks", "create"].forEach((s) => {
+  ["overview", "orders", "links", "products", "webhooks", "create"].forEach((s) => {
     $(`merchant-sub-${s}`)?.classList.toggle("hidden", s !== subName);
   });
 }
@@ -1308,6 +1308,7 @@ function renderActiveOwnedStore() {
   $("statSessions").textContent = store.stats.totalSessions;
   if ($("ordersCountBadge")) $("ordersCountBadge").textContent = String((store.sessions || []).length);
   if ($("linksCountBadge")) $("linksCountBadge").textContent = String((store.paymentLinks || []).length);
+  if ($("productsCountBadge")) $("productsCountBadge").textContent = String((store.products || []).length);
   if ($("webhooksCountBadge")) $("webhooksCountBadge").textContent = String((store.webhookDeliveries || []).length);
   if ($("webhookUrlInput")) $("webhookUrlInput").value = store.webhookUrl || "";
   if ($("webhookSaveStatus")) $("webhookSaveStatus").textContent = "";
@@ -1350,7 +1351,7 @@ function renderActiveOwnedStore() {
   );
   setHighlightedCode(
     "embedCurlCode",
-    `# 1. Create a unique 15-minute expiring checkout session\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "expiresInMinutes": 15}'\n# Returns: { sessionId, checkoutUrl, expiresAt, session }\n\n# 2. Check session status anytime (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`,
+    `# 1. Create a checkout session (ad-hoc unlimited OR stock-tracked productId)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "metadata": {"sku": "PLAN-PRO"}}'\n# Or with optional stock tracking (auto-reserves for 15m, returns 409 if sold out):\n# -d '{"productId": "prod_...", "quantity": 1, "orderId": "ORD-991"}'\n\n# 2. Optional: Create a product with limited stock (omit stock or pass null for unlimited)\ncurl -X POST ${origin}/api/v1/products \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"name": "Limited Drop", "amountUsd": 45, "stock": 25, "sku": "DROP-01"}'`,
     "bash"
   );
   setHighlightedCode(
@@ -1385,6 +1386,71 @@ function renderActiveOwnedStore() {
         await navigator.clipboard.writeText(btn.dataset.copyLink);
         btn.textContent = "Copied";
         setTimeout(() => (btn.textContent = "Copy"), 1400);
+      });
+    });
+  }
+
+  const productsList = $("productsInventoryList");
+  if (productsList) {
+    const products = store.products || [];
+    productsList.innerHTML = products.length
+      ? products
+        .map((p) => {
+          const isUnlimited = p.stock === null;
+          const isSoldOut = !isUnlimited && (p.availableStock ?? 0) <= 0;
+          const stockTag = isUnlimited
+            ? `<span class="tag">Unlimited</span>`
+            : isSoldOut
+              ? `<span class="tag" style="color:var(--danger);border-color:rgba(239,68,68,0.35);">Sold Out</span>`
+              : `<span class="tag green">${p.availableStock} / ${p.stock} left</span>`;
+          const embedSnippet = `<button data-solify-key="${store.publishableKey}" data-solify-product="${p.id}" data-quantity="1">Buy ${p.name}</button>`;
+          return `
+            <div class="timeline-step" style="justify-content:space-between;align-items:center;gap:10px;">
+              <div style="min-width:0;">
+                <div class="step-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span>${escapeHtml(p.name)}</span>
+                  <span class="mono" style="color:var(--accent);">$${Number(p.amountUsd).toFixed(2)}</span>
+                  ${stockTag}
+                </div>
+                <div class="step-desc mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  ${escapeHtml(p.id)}${p.sku ? ` · SKU: ${escapeHtml(p.sku)}` : ""} · Sold: ${p.soldCount || 0} · Reserved: ${p.reservedCount || 0}
+                </div>
+              </div>
+              <div class="row" style="flex-shrink:0;gap:4px;">
+                ${!isUnlimited ? `<button type="button" class="btn sm" data-restock-prod="${escapeHtml(p.id)}" title="Add 10 stock">+10</button>` : ""}
+                <button type="button" class="btn sm" data-copy-prod-embed="${escapeHtml(embedSnippet)}">Copy Embed</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+      : `<div style="color:var(--text-3);font-size:12px;">No products yet. Create one on the left!</div>`;
+
+    productsList.querySelectorAll("[data-copy-prod-embed]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(btn.dataset.copyProdEmbed);
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy Embed"), 1400);
+      });
+    });
+
+    productsList.querySelectorAll("[data-restock-prod]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!state.authToken) return;
+        btn.disabled = true;
+        try {
+          const res = await fetch(`/api/v1/products/${encodeURIComponent(btn.dataset.restockProd)}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${state.authToken}`,
+            },
+            body: JSON.stringify({ stockDelta: 10 }),
+          });
+          if (res.ok) await loadOwnedStores();
+        } finally {
+          btn.disabled = false;
+        }
       });
     });
   }
@@ -1982,6 +2048,63 @@ $("quickCreateSessionBtn").addEventListener("click", async () => {
   if (res.ok && data.paymentLink) {
     await loadOwnedStores();
   }
+});
+
+$("createProductBtn")?.addEventListener("click", async () => {
+  const store = state.ownedStores.find((s) => s.id === state.activeOwnedStoreId);
+  if (!store || !state.authToken) return;
+  const statusEl = $("productFormStatus");
+  const name = $("prodNameInput").value.trim();
+  const amountUsd = Number($("prodAmountInput").value);
+  const rawStock = $("prodStockInput").value.trim();
+  const sku = $("prodSkuInput").value.trim();
+  const rawMax = $("prodMaxPerOrderInput").value.trim();
+
+  if (!name || !Number.isFinite(amountUsd) || amountUsd <= 0) {
+    if (statusEl) {
+      statusEl.textContent = "Enter a product name and valid USD price.";
+      statusEl.className = "alert error";
+      statusEl.classList.remove("hidden");
+    }
+    return;
+  }
+
+  const body = {
+    merchantId: store.id,
+    name,
+    amountUsd,
+    stock: rawStock === "" ? null : Number(rawStock),
+    sku: sku || undefined,
+    maxPerOrder: rawMax === "" ? undefined : Number(rawMax),
+  };
+
+  const res = await fetch("/api/v1/products", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${state.authToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    if (statusEl) {
+      statusEl.textContent = data.error || "Failed to create product";
+      statusEl.className = "alert error";
+      statusEl.classList.remove("hidden");
+    }
+    return;
+  }
+  $("prodNameInput").value = "";
+  $("prodStockInput").value = "";
+  $("prodSkuInput").value = "";
+  $("prodMaxPerOrderInput").value = "";
+  if (statusEl) {
+    statusEl.textContent = `Created "${data.product.name}" (${data.product.id})`;
+    statusEl.className = "alert ok";
+    statusEl.classList.remove("hidden");
+  }
+  await loadOwnedStores();
 });
 
 $("createMerchantForm").addEventListener("submit", async (e) => {
