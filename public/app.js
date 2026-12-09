@@ -60,6 +60,78 @@ function escapeHtml(s) {
     .replaceAll('"', "&quot;");
 }
 
+function highlightWithRegex(text, regex, classify) {
+  let out = "";
+  let lastIdx = 0;
+  let m;
+  while ((m = regex.exec(text)) !== null) {
+    if (m.index > lastIdx) {
+      out += escapeHtml(text.slice(lastIdx, m.index));
+    }
+    const cls = classify(m);
+    out += cls ? `<span class="${cls}">${escapeHtml(m[0])}</span>` : escapeHtml(m[0]);
+    lastIdx = regex.lastIndex;
+  }
+  if (lastIdx < text.length) {
+    out += escapeHtml(text.slice(lastIdx));
+  }
+  return out;
+}
+
+function highlightCode(raw, lang) {
+  const text = String(raw || "");
+  if (lang === "html") {
+    return highlightWithRegex(
+      text,
+      /(<!--[\s\S]*?-->)|(<\/?[a-zA-Z][\w-]*)|(\/?>)|(\b[a-zA-Z_:][\w:.-]*)(?==)|("[^"]*"|'[^']*')/g,
+      (m) => (m[1] ? "tok-comment" : m[2] ? "tok-tag" : m[3] ? "tok-punct" : m[4] ? "tok-attr" : m[5] ? "tok-string" : "")
+    );
+  }
+  if (lang === "bash") {
+    return highlightWithRegex(
+      text,
+      /(#[^\n]*)|('[^']*'|"[^"]*")|(\bcurl\b|\bPOST\b|\bGET\b|\bPUT\b)|(\s-[A-Za-z]+)(?=\s)|(\bhttps?:\/\/[^\s"'\\]+)/g,
+      (m) => (m[1] ? "tok-comment" : m[2] ? "tok-string" : m[3] ? "tok-keyword" : m[4] ? "tok-attr" : m[5] ? "tok-fn" : "")
+    );
+  }
+  // Default: js / jsx
+  return highlightWithRegex(
+    text,
+    /(\/\/[^\n]*)|(`[^`]*`|"[^"]*"|'[^']*')|(\b(?:import|from|export|function|const|let|var|return|if|else|async|await|new)\b)|(\b\d+(?:\.\d+)?\b)|(<\/?[a-zA-Z][\w-]*)|(\b[a-zA-Z_][\w]*)(?=\s*\()|(\b[a-zA-Z_][\w]*)(?=\s*:)/g,
+    (m) =>
+      m[1]
+        ? "tok-comment"
+        : m[2]
+          ? "tok-string"
+          : m[3]
+            ? "tok-keyword"
+            : m[4]
+              ? "tok-num"
+              : m[5]
+                ? "tok-tag"
+                : m[6]
+                  ? "tok-fn"
+                  : m[7]
+                    ? "tok-attr"
+                    : ""
+  );
+}
+
+function setHighlightedCode(elId, rawCode, lang) {
+  const el = $(elId);
+  if (!el) return;
+  const raw = rawCode != null ? rawCode : el.textContent;
+  el.innerHTML = highlightCode(raw, lang);
+}
+
+function applyAllCodeHighlights() {
+  setHighlightedCode("embedHtmlCode", null, "html");
+  setHighlightedCode("embedReactCode", null, "js");
+  setHighlightedCode("embedCurlCode", null, "bash");
+  setHighlightedCode("embedWebhookCode", null, "js");
+  setHighlightedCode("webhookVerifyCode", null, "js");
+}
+
 function setStatus(msg, type = "") {
   const el = $("checkoutStatus");
   if (!msg) {
@@ -1257,16 +1329,23 @@ function renderActiveOwnedStore() {
     : `${store.secretKey.slice(0, 14)}${"•".repeat(20)}`;
   $("toggleSecretBtn").textContent = state.revealSecret ? "Hide" : "Reveal";
 
-  // Keep Integrate tab snippets synced with this merchant's real API key
+  // Keep Integrate tab snippets synced & syntax-highlighted with this merchant's real API key
   const origin = window.location.origin;
-  $("embedHtmlCode").textContent =
-    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>`;
-  $("embedCurlCode").textContent =
-    `# 1. Create a unique 15-minute expiring checkout session\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "expiresInMinutes": 15}'\n# Returns: { sessionId, checkoutUrl, expiresAt, session }\n\n# 2. Check session status anytime (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`;
-  if ($("embedReactCode")) {
-    $("embedReactCode").textContent =
-      `// 1. Add <script src="${origin}/embed.js" /> in layout\n// 2. Call Solify.openCheckout() with live settlement & expiry callbacks:\nexport function PayButton() {\n  const handlePay = () => {\n    window.Solify.openCheckout({\n      apiKey: "${store.publishableKey}",\n      amountUsd: 45,\n      itemName: "${store.name} Bundle",\n      defaultChainId: 1, // Ethereum Mainnet\n      onSuccess: ({ sessionId, txHash }) => {\n        console.log("Payment submitted:", sessionId, txHash);\n      },\n      onSettled: ({ sessionId, txHash, amountUsd }) => {\n        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);\n      },\n      onExpired: ({ sessionId }) => {\n        console.log("15m session expired:", sessionId);\n      },\n    });\n  };\n  return <button onClick={handlePay}>Pay with Any Crypto</button>;\n}`;
-  }
+  setHighlightedCode(
+    "embedHtmlCode",
+    `<script src="${origin}/embed.js"></script>\n<button\n  data-solify-key="${store.publishableKey}"\n  data-amount="25"\n  data-item="${store.name} Order"\n  data-chain="1"\n>\n  Pay with Any Crypto\n</button>`,
+    "html"
+  );
+  setHighlightedCode(
+    "embedCurlCode",
+    `# 1. Create a unique 15-minute expiring checkout session\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "expiresInMinutes": 15}'\n# Returns: { sessionId, checkoutUrl, expiresAt, session }\n\n# 2. Check session status anytime (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`,
+    "bash"
+  );
+  setHighlightedCode(
+    "embedReactCode",
+    `// 1. Add <script src="${origin}/embed.js" /> in layout\n// 2. Call Solify.openCheckout() with live settlement & expiry callbacks:\nexport function PayButton() {\n  const handlePay = () => {\n    window.Solify.openCheckout({\n      apiKey: "${store.publishableKey}",\n      amountUsd: 45,\n      itemName: "${store.name} Bundle",\n      defaultChainId: 1, // Ethereum Mainnet\n      onSuccess: ({ sessionId, txHash }) => {\n        console.log("Payment submitted:", sessionId, txHash);\n      },\n      onSettled: ({ sessionId, txHash, amountUsd }) => {\n        console.log("Solana USDC settled:", sessionId, amountUsd, txHash);\n      },\n      onExpired: ({ sessionId }) => {\n        console.log("15m session expired:", sessionId);\n      },\n    });\n  };\n  return <button onClick={handlePay}>Pay with Any Crypto</button>;\n}`,
+    "js"
+  );
 
   const linksList = $("paymentLinksList");
   if (linksList) {
@@ -1950,6 +2029,7 @@ document.querySelectorAll("[data-copy-target]").forEach((btn) => {
 });
 
 (async () => {
+  applyAllCodeHighlights();
   const initRes = await initSession();
   await loadChains();
   await restoreSolanaAuthSession();

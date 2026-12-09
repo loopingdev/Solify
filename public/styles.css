@@ -1020,6 +1020,16 @@ html, body {
   display: block;
 }
 
+/* IDE Syntax Highlighting Tokens (GitHub / VS Code Dark) */
+.tok-comment { color: #6e7681; font-style: italic; }
+.tok-keyword { color: #d2a8ff; }
+.tok-string  { color: #7ee787; }
+.tok-tag     { color: #ff7b72; }
+.tok-attr    { color: #79c0ff; }
+.tok-num     { color: #f2cc60; }
+.tok-fn      { color: #a5d6ff; }
+.tok-punct   { color: #8b949e; }
+
 /* Single Payment Invoice Modal with Rate Lock Countdown */
 .pay-modal-card {
   width: 100%;
