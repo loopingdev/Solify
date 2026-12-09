@@ -29,11 +29,24 @@
       </nav>
 
       <div class="header-right">
-        <span class="cg-attrib" title="Live market & long-tail DEX liquidity data via CoinGecko Pro API">
+        <span class="cg-attrib" title="Live market &amp; DEX liquidity data via CoinGecko Pro API">
           <span class="dot-live"></span>
           <span>CoinGecko Pro API</span>
         </span>
-        <button type="button" class="btn sm" id="connectWalletBtn">Connect Wallet</button>
+        <div class="wallet-menu-wrap" id="walletMenuWrap">
+          <button type="button" class="btn sm" id="connectWalletBtn">Connect Wallet</button>
+          <div class="wallet-dropdown hidden" id="walletAccountMenu">
+            <div class="wallet-dropdown-head">
+              <div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;" id="walletMenuKind">Connected Wallet</div>
+              <div class="mono" style="font-size:12px;color:var(--text);margin-top:2px;" id="walletMenuAddr">-</div>
+            </div>
+            <div class="wallet-dropdown-actions">
+              <button type="button" class="wallet-dropdown-item" id="walletCopyAddrBtn">Copy Address</button>
+              <button type="button" class="wallet-dropdown-item" id="walletSwitchBtn">Switch Wallet</button>
+              <button type="button" class="wallet-dropdown-item danger" id="walletDisconnectBtn">Disconnect / Logout</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </header>

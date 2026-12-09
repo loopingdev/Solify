@@ -843,12 +843,20 @@ async function authenticateWithSolanaAdapter(adapter) {
 }
 
 function updateAuthHeaderButton() {
+  const btn = $("connectWalletBtn");
   if (state.authWallet) {
-    $("connectWalletBtn").textContent = `SOL · ${shortAddr(state.authWallet)}`;
+    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.authWallet))}</span>`;
+    $("walletMenuKind").textContent = "Solana Wallet Connected";
+    $("walletMenuAddr").textContent = shortAddr(state.authWallet);
+    $("walletMenuAddr").title = state.authWallet;
   } else if (state.evmAccount) {
-    $("connectWalletBtn").textContent = `EVM · ${shortAddr(state.evmAccount)}`;
+    btn.innerHTML = `<span class="dot-live"></span><span class="mono">${escapeHtml(shortAddr(state.evmAccount))}</span>`;
+    $("walletMenuKind").textContent = "EVM Wallet Connected";
+    $("walletMenuAddr").textContent = shortAddr(state.evmAccount);
+    $("walletMenuAddr").title = state.evmAccount;
   } else {
-    $("connectWalletBtn").textContent = "Connect Wallet";
+    btn.textContent = "Connect Wallet";
+    $("walletAccountMenu")?.classList.add("hidden");
   }
 }
 
@@ -1018,7 +1026,29 @@ async function signOutMerchant() {
   renderMerchantAuthGate(false);
 }
 
+async function disconnectAllWallets() {
+  $("walletAccountMenu")?.classList.add("hidden");
+  try {
+    if (state.solanaProvider?.kind === "standard") {
+      await state.solanaProvider.standardWallet?.features?.["standard:disconnect"]?.disconnect?.();
+    } else if (state.solanaProvider?.provider?.disconnect) {
+      await state.solanaProvider.provider.disconnect();
+    }
+  } catch {
+    // ignore wallet extension disconnect errors
+  }
+  state.evmAccount = null;
+  state.solanaAccount = null;
+  state.solanaProvider = null;
+  await signOutMerchant();
+}
+
 async function connectWallet() {
+  // If a wallet is already connected, toggle the connected account dropdown (Copy / Switch / Disconnect)
+  if (state.authWallet || state.evmAccount) {
+    $("walletAccountMenu").classList.toggle("hidden");
+    return;
+  }
   const onMerchantTab = !$("tab-merchant").classList.contains("hidden");
   // Always show the wallet selector modal instead of auto-popping MetaMask
   openSolanaWalletModal(!onMerchantTab);
@@ -1330,7 +1360,26 @@ document.addEventListener("click", (e) => {
   if (!$("chainDropdownWrap").contains(e.target)) {
     $("chainDropdownMenu").classList.add("hidden");
   }
+  if ($("walletMenuWrap") && !$("walletMenuWrap").contains(e.target)) {
+    $("walletAccountMenu")?.classList.add("hidden");
+  }
 });
+
+$("walletCopyAddrBtn")?.addEventListener("click", async () => {
+  const addr = state.authWallet || state.evmAccount;
+  if (!addr) return;
+  await navigator.clipboard.writeText(addr);
+  $("walletCopyAddrBtn").textContent = "Copied!";
+  setTimeout(() => ($("walletCopyAddrBtn").textContent = "Copy Address"), 1400);
+});
+
+$("walletSwitchBtn")?.addEventListener("click", () => {
+  $("walletAccountMenu")?.classList.add("hidden");
+  const onMerchantTab = !$("tab-merchant").classList.contains("hidden");
+  openSolanaWalletModal(!onMerchantTab);
+});
+
+$("walletDisconnectBtn")?.addEventListener("click", disconnectAllWallets);
 
 $("chainSearchInput").addEventListener("input", (e) => renderChainDropdown(e.target.value));
 $("searchTokenBtn").addEventListener("click", searchCoinGeckoTokens);
