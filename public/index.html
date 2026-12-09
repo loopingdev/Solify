@@ -788,16 +788,7 @@
                   stroke-linejoin="round" />
                 <path d="M12.5 15H17" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round" />
               </svg>
-              <span>REST API</span>
-            </button>
-            <button type="button" class="btn sm" data-snippet-tab="products">
-              <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 2.5 3.5 7v10L12 21.5 20.5 17V7L12 2.5Z" stroke="#00E599" stroke-width="1.8"
-                  stroke-linejoin="round" />
-                <path d="M3.5 7 12 11.5 20.5 7M12 11.5v10" stroke="#00E599" stroke-width="1.8"
-                  stroke-linejoin="round" />
-              </svg>
-              <span>Products &amp; Stock</span>
+              <span>REST API (cURL)</span>
             </button>
             <button type="button" class="btn sm" data-snippet-tab="webhooks">
               <svg class="code-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -872,40 +863,28 @@ export function PayButton() {
 
           <div id="snippet-api" class="hidden">
             <div class="row-between">
-              <label class="section-label" style="margin:0;">Checkout Sessions REST API</label>
+              <label class="section-label" style="margin:0;">REST API — Checkout Sessions &amp; Optional Stock</label>
               <button type="button" class="btn sm" data-copy-target="embedCurlCode">Copy</button>
             </div>
-            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Ad-hoc unlimited checkout session (unique 15-minute URL)
+            <div class="code-block mono" id="embedCurlCode" style="margin-top:6px;"># 1. Create a checkout session (ad-hoc unlimited)
 curl -X POST http://localhost:4200/api/v1/checkout/sessions \
   -H "Content-Type: application/json" \
   -H "x-api-key: sk_solify_demo_hackathon_2026" \
   -d '{"amountUsd": 49.00, "itemName": "Pro Annual License", "orderId": "ORD-991", "metadata": {"sku": "PRO-1"}}'
 
-# 2. Stock-tracked product checkout (reserves stock for 15m; 409 if sold out)
-curl -X POST http://localhost:4200/api/v1/checkout/sessions \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: pk_solify_demo_hackathon_2026" \
-  -d '{"productId": "prod_solify_demo_hwkey", "quantity": 1, "orderId": "ORD-992"}'
-
-# 3. Poll session status (open | submitted | settled | expired)
-curl http://localhost:4200/api/v1/checkout/sessions/cs_SESSION_ID</div>
-          </div>
-
-          <div id="snippet-products" class="hidden">
-            <div class="row-between">
-              <label class="section-label" style="margin:0;">Optional Products &amp; Stock Inventory API</label>
-              <button type="button" class="btn sm" data-copy-target="embedProductsCode">Copy</button>
-            </div>
-            <div class="code-block mono" id="embedProductsCode" style="margin-top:6px;"># 1. Create a limited-stock product (omit stock or set null for unlimited)
+# 2. Optional: Create a stock-tracked product (omit stock or set null for unlimited)
 curl -X POST http://localhost:4200/api/v1/products \
   -H "Content-Type: application/json" \
   -H "x-api-key: sk_solify_demo_hackathon_2026" \
   -d '{"name": "Limited Hardware Key", "amountUsd": 45, "stock": 25, "sku": "HW-01", "maxPerOrder": 5}'
 
-# 2. Check live inventory (availableStock = stock - soldCount - reservedCount)
-curl http://localhost:4200/api/v1/products/prod_solify_demo_hwkey
+# 3. Checkout using productId (reserves stock for 15m; returns 409 if sold out)
+curl -X POST http://localhost:4200/api/v1/checkout/sessions \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: pk_solify_demo_hackathon_2026" \
+  -d '{"productId": "prod_solify_demo_hwkey", "quantity": 1, "orderId": "ORD-992"}'
 
-# 3. Restock (+10) or switch to unlimited (stock: null)
+# 4. Restock (+10) or check session status
 curl -X PATCH http://localhost:4200/api/v1/products/prod_solify_demo_hwkey \
   -H "Content-Type: application/json" \
   -H "x-api-key: sk_solify_demo_hackathon_2026" \

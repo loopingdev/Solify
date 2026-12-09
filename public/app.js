@@ -128,7 +128,6 @@ function applyAllCodeHighlights() {
   setHighlightedCode("embedHtmlCode", null, "html");
   setHighlightedCode("embedReactCode", null, "js");
   setHighlightedCode("embedCurlCode", null, "bash");
-  setHighlightedCode("embedProductsCode", null, "bash");
   setHighlightedCode("embedWebhookCode", null, "js");
   setHighlightedCode("webhookVerifyCode", null, "js");
 }
@@ -1353,12 +1352,7 @@ function renderActiveOwnedStore() {
   );
   setHighlightedCode(
     "embedCurlCode",
-    `# 1. Ad-hoc unlimited checkout session (unique 15-minute URL)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "metadata": {"sku": "PLAN-PRO"}}'\n\n# 2. Stock-tracked product checkout (reserves stock for 15m; 409 if sold out)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.publishableKey}" \\\n  -d '{"productId": "${sampleProdId}", "quantity": 1, "orderId": "ORD-992"}'\n\n# 3. Poll session status (open | submitted | settled | expired)\ncurl ${origin}/api/v1/checkout/sessions/cs_SESSION_ID`,
-    "bash"
-  );
-  setHighlightedCode(
-    "embedProductsCode",
-    `# 1. Create a limited-stock product (omit stock or set null for unlimited)\ncurl -X POST ${origin}/api/v1/products \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"name": "Limited Drop", "amountUsd": 45, "stock": 25, "sku": "DROP-01", "maxPerOrder": 5}'\n\n# 2. Check live inventory (availableStock = stock - soldCount - reservedCount)\ncurl ${origin}/api/v1/products/${sampleProdId}\n\n# 3. Restock (+10) or switch to unlimited (stock: null)\ncurl -X PATCH ${origin}/api/v1/products/${sampleProdId} \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"stockDelta": 10}'`,
+    `# 1. Create a checkout session (ad-hoc unlimited)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"amountUsd": 49.00, "itemName": "${store.name} Plan", "orderId": "ORD-991", "metadata": {"sku": "PLAN-PRO"}}'\n\n# 2. Optional: Create a stock-tracked product (omit stock or set null for unlimited)\ncurl -X POST ${origin}/api/v1/products \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"name": "Limited Drop", "amountUsd": 45, "stock": 25, "sku": "DROP-01", "maxPerOrder": 5}'\n\n# 3. Checkout using productId (reserves stock for 15m; returns 409 if sold out)\ncurl -X POST ${origin}/api/v1/checkout/sessions \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.publishableKey}" \\\n  -d '{"productId": "${sampleProdId}", "quantity": 1, "orderId": "ORD-992"}'\n\n# 4. Restock (+10) or switch to unlimited (stock: null)\ncurl -X PATCH ${origin}/api/v1/products/${sampleProdId} \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${store.secretKey}" \\\n  -d '{"stockDelta": 10}'`,
     "bash"
   );
   setHighlightedCode(
@@ -2153,7 +2147,7 @@ document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
     document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
       b.classList.toggle("primary", b.dataset.snippetTab === active);
     });
-    ["html", "react", "api", "products", "webhooks"].forEach((t) => {
+    ["html", "react", "api", "webhooks"].forEach((t) => {
       $(`snippet-${t}`)?.classList.toggle("hidden", t !== active);
     });
   });
