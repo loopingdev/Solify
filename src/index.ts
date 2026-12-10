@@ -392,13 +392,16 @@ function resolveMerchantForWrite(req: Request, explicitMerchantId?: string): Mer
 
 const metadataSchema = z.record(z.string().max(64), z.string().max(256)).optional();
 
+const nullableStockSchema = z.union([z.null(), z.coerce.number().int().min(0).max(10_000_000)]);
+const nullableMaxPerOrderSchema = z.union([z.null(), z.coerce.number().int().min(1).max(10_000)]);
+
 const createProductSchema = z.object({
   merchantId: z.string().min(4).optional(),
   name: z.string().min(1).max(120),
   description: z.string().max(300).optional(),
   sku: z.string().max(64).optional(),
   amountUsd: z.coerce.number().positive().max(1_000_000),
-  stock: z.union([z.coerce.number().int().min(0).max(10_000_000), z.null()]).optional(),
+  stock: nullableStockSchema.optional(),
   maxPerOrder: z.coerce.number().int().min(1).max(10_000).optional(),
   active: z.boolean().optional(),
   metadata: metadataSchema,
@@ -409,9 +412,9 @@ const updateProductSchema = z.object({
   description: z.string().max(300).nullable().optional(),
   sku: z.string().max(64).nullable().optional(),
   amountUsd: z.coerce.number().positive().max(1_000_000).optional(),
-  stock: z.union([z.coerce.number().int().min(0).max(10_000_000), z.null()]).optional(),
+  stock: nullableStockSchema.optional(),
   stockDelta: z.coerce.number().int().min(-1_000_000).max(1_000_000).optional(),
-  maxPerOrder: z.union([z.coerce.number().int().min(1).max(10_000), z.null()]).optional(),
+  maxPerOrder: nullableMaxPerOrderSchema.optional(),
   active: z.boolean().optional(),
   metadata: z.record(z.string().max(64), z.string().max(256)).nullable().optional(),
 });
