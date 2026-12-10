@@ -183,11 +183,12 @@ export class WebhookAndSettlementService {
     event: SolifyWebhookEvent,
     payload: Record<string, unknown>,
     sessionId?: string,
-    maxAttempts = 3
+    maxAttempts = config.isVercel ? 1 : 3
   ): Promise<WebhookDelivery> {
     const url = merchant.webhookUrl!;
     const rawBody = JSON.stringify(payload);
     const backoffMs = [0, 4_000, 12_000];
+    const reqTimeoutMs = config.isVercel ? 5_000 : 8_000;
     let lastStatus: number | undefined;
     let lastError: string | undefined;
     const startedAt = Date.now();
@@ -203,7 +204,7 @@ export class WebhookAndSettlementService {
 
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8_000);
+        const timer = setTimeout(() => controller.abort(), reqTimeoutMs);
         const res = await fetch(url, {
           method: "POST",
           headers: {

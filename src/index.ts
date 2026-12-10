@@ -537,7 +537,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
   return res.json({ product });
 });
 
-app.patch("/api/v1/products/:productId", (req: Request, res: Response) => {
+app.patch("/api/v1/products/:productId", async (req: Request, res: Response) => {
   const existing = db.getProductWithInventory(String(req.params.productId));
   if (!existing) {
     return res.status(404).json({ error: "Product not found" });
@@ -555,7 +555,7 @@ app.patch("/api/v1/products/:productId", (req: Request, res: Response) => {
   const updated = db.updateProduct(existing.id, merchant.id, parsed.data);
   if (!updated) return res.status(404).json({ error: "Product not found" });
   if (parsed.data.stock !== undefined || parsed.data.stockDelta !== undefined) {
-    webhooks.emitProductInventoryEvents(merchant, updated).catch(() => {});
+    await webhooks.emitProductInventoryEvents(merchant, updated).catch(() => {});
   }
   return res.json({ product: updated });
 });
@@ -592,7 +592,7 @@ const createSessionSchema = z
     message: "Provide either productId or both amountUsd and itemName.",
   });
 
-app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
+app.post("/api/v1/checkout/sessions", async (req: Request, res: Response) => {
   const apiKey = extractApiKey(req);
   if (!apiKey) {
     return res.status(401).json({ error: "Missing x-api-key header (use your Solify pk_solify_ or sk_solify_ key)" });
@@ -620,7 +620,7 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
     return res.status(400).json({ error: err?.message || "Failed to create checkout session" });
   }
 
-  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
   const baseUrl = getRequestBaseUrl(req);
   return res.status(201).json({
@@ -759,9 +759,9 @@ app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, re
 
   // Fire signed merchant webhook & push live SSE update
   if (updated) {
-    webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => {});
+    await webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => {});
     if (status === "settled") {
-      webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => {});
+      await webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => {});
     }
   }
 
@@ -769,7 +769,7 @@ app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, re
 });
 
 // Cancel an unpaid open checkout session immediately (releases any reserved product stock)
-app.post("/api/v1/checkout/sessions/:sessionId/cancel", (req: Request, res: Response) => {
+app.post("/api/v1/checkout/sessions/:sessionId/cancel", async (req: Request, res: Response) => {
   const session = db.getSession(String(req.params.sessionId));
   if (!session) return res.status(404).json({ error: "Checkout session not found" });
   if (session.status === "settled" || session.status === "submitted") {
@@ -779,7 +779,7 @@ app.post("/api/v1/checkout/sessions/:sessionId/cancel", (req: Request, res: Resp
     });
   }
   const expired = session.status === "expired" ? session : db.markSessionExpired(session.id) || session;
-  webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => {});
+  await webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => {});
   const product = expired.productId ? db.getProductWithInventory(expired.productId) : undefined;
   return res.json({
     session: expired,
@@ -818,7 +818,7 @@ app.post("/api/v1/payment-links", (req: Request, res: Response) => {
   });
 });
 
-app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
+app.get("/api/v1/payment-links/:linkId", async (req: Request, res: Response) => {
   const link = db.getPaymentLink(String(req.params.linkId));
   if (!link) return res.status(404).json({ error: "Payment link not found or inactive." });
   const merchant = db.findMerchantById(link.merchantId);
@@ -831,7 +831,7 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
     itemDescription: link.description,
     orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
   });
-  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   const baseUrl = getRequestBaseUrl(req);
   return res.json({
     paymentLink: { ...link, url: `${baseUrl}/pay/${link.id}` },
@@ -900,7 +900,7 @@ app.use(express.static(publicDir));
 
 // Visiting a reusable 1-Link (/pay/lnk_...) mints a unique 15-minute session slug
 // and redirects the buyer to /pay/:linkId/:sessionId (Stripe Payment Links behavior)
-app.get("/pay/:linkId", (req: Request, res: Response) => {
+app.get("/pay/:linkId", async (req: Request, res: Response) => {
   const link = db.getPaymentLink(String(req.params.linkId));
   if (!link) return res.sendFile(path.join(publicDir, "index.html"));
   const merchant = db.findMerchantById(link.merchantId);
@@ -912,7 +912,7 @@ app.get("/pay/:linkId", (req: Request, res: Response) => {
     itemDescription: link.description,
     orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
   });
-  webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
   return res.redirect(302, `/pay/${encodeURIComponent(link.id)}/${encodeURIComponent(session.id)}${qs}`);
 });
