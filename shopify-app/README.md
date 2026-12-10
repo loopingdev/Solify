@@ -29,13 +29,20 @@ A ready-to-deploy **Shopify App + Theme App Extension** that lets **any Shopify 
 
 ---
 
-## Deploying to Any Shopify Store (Shopify Partners + CLI)
-1. Create a free app in [Shopify Partners](https://partners.shopify.com) → copy **Client ID** and **Client Secret** into `.env` and `shopify.app.toml`.
-2. Host `shopify-app/` on any HTTPS URL (Cloudflare Tunnel, Railway, Render, Fly.io, or Vercel) and set `application_url`, `redirect_urls`, and `[app_proxy].url` in `shopify.app.toml`.
-3. Push the Theme App Extension via Shopify CLI:
+## Publishing to the Shopify App Store (Public App List)
+Everything required by Shopify's automated App Store submission checks is built in:
+- **Shopify App Bridge (`app-bridge.js`) + HS256 Session Token JWT verification** on `/api/settings`
+- **`Content-Security-Policy: frame-ancestors`** header on the embedded Admin route
+- **`app/uninstalled` webhook** (`/webhooks/shopify/uninstalled`) + **Mandatory GDPR Compliance webhooks** (`/webhooks/shopify/compliance`)
+- **Public Install Page** (`/install`) & **Privacy Policy Page** (`/privacy`)
+- **1-Click Container Deploy** via [`Dockerfile`](Dockerfile) or [`render.yaml`](render.yaml)
+
+### Steps to List Publicly on Shopify App Store
+1. Create an app in [Shopify Partners](https://partners.shopify.com) → copy **Client ID** and **Client Secret** into `.env` and `shopify.app.toml`.
+2. Deploy `shopify-app/` to any public HTTPS host (Render, Railway, or Fly.io using the included `Dockerfile`) and set `APP_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, and `SOLIFY_API_URL`.
+3. Update `client_id`, `application_url`, `redirect_urls`, and `[app_proxy].url` in `shopify.app.toml`, then deploy the Theme App Extension:
    ```bash
    npx @shopify/cli app deploy
    ```
-4. Install the app on any Shopify store (`https://your-app-domain/auth?shop=your-store.myshopify.com`).
-5. In **Solify Merchant Console → Webhooks**, set the store's Webhook URL to `https://your-app-domain/webhooks/solify`.
-6. In **Shopify Admin → Online Store → Themes → Customize**, add the **Solify Pay with Crypto** App Block to your Product or Cart page.
+4. In **Shopify Partners → Apps → Solify → Distribution**, select **Shopify App Store (Public)**, add your Privacy Policy URL (`https://your-app-domain/privacy`), screenshots, and click **Submit for review**.
+5. Once approved, any Shopify merchant can find **Solify** in the Shopify App Store and click **Install** right away (or install immediately via `https://your-app-domain/install`).

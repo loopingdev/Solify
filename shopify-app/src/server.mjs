@@ -11,6 +11,7 @@ import {
   isValidShopDomain,
   verifyShopifyAppProxySignature,
   verifyShopifyOAuthHmac,
+  verifyShopifySessionToken,
   verifyShopifyWebhookHmac,
   verifySolifyWebhookSignature,
 } from "./shopify-api.mjs";
@@ -88,13 +89,84 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function renderAdminHtml(shop) {
-  const safeShop = (shop || "demo-store.myshopify.com").replace(/[^a-zA-Z0-9.-]/g, "");
+function renderInstallHtml() {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Install Solify for Shopify — Accept Any Crypto, Settle in Solana USDC</title>
+  <style>
+    :root { --bg:#09090b; --surface:#111114; --border:#27272a; --text:#fafafa; --text2:#a1a1aa; --accent:#00E599; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:grid; place-items:center; padding:24px; }
+    .card { width:100%; max-width:460px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:28px; }
+    h1 { margin:0 0 8px; font-size:21px; }
+    p { margin:0 0 18px; font-size:13.5px; color:var(--text2); line-height:1.55; }
+    label { display:block; font-size:12px; color:var(--text2); margin-bottom:6px; }
+    input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:11px 12px; font-size:13.5px; font-family:ui-monospace,monospace; }
+    .btn { width:100%; margin-top:14px; height:42px; border:0; border-radius:8px; background:var(--accent); color:#04150e; font-weight:700; font-size:14px; cursor:pointer; }
+    .foot { margin-top:16px; font-size:12px; color:var(--text2); display:flex; justify-content:space-between; }
+    a { color:var(--text2); }
+  </style>
+</head>
+<body>
+  <form class="card" method="GET" action="/auth">
+    <h1>Install Solify on Shopify</h1>
+    <p>Accept any token across 50+ chains on your Shopify storefront and settle 100% in Solana USDC — with automatic Paid order &amp; inventory sync.</p>
+    <label for="shop">Your Shopify Store Domain</label>
+    <input id="shop" name="shop" required placeholder="your-store.myshopify.com" pattern="^[a-zA-Z0-9][a-zA-Z0-9-]*\\.myshopify\\.com$" />
+    <button type="submit" class="btn">Install on Shopify →</button>
+    <div class="foot">
+      <span>Non-custodial · Solana USDC</span>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
+  </form>
+</body>
+</html>`;
+}
+
+function renderPrivacyHtml() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Solify for Shopify</title>
+  <style>
+    body { margin:0; font-family:Inter,system-ui,sans-serif; background:#09090b; color:#fafafa; padding:36px 20px; line-height:1.65; }
+    .wrap { max-width:740px; margin:0 auto; }
+    h1 { font-size:24px; margin-bottom:8px; }
+    h2 { font-size:16px; margin-top:24px; }
+    p, li { color:#a1a1aa; font-size:14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Privacy Policy — Solify for Shopify</h1>
+    <p>Effective Date: 2026</p>
+    <h2>1. Data We Collect</h2>
+    <p>When a merchant installs Solify for Shopify, we store the shop domain (<code>*.myshopify.com</code>), OAuth access token, Solify API configuration, and order reference IDs required to create Draft Orders and mark paid crypto orders as settled.</p>
+    <h2>2. Non-Custodial Payments</h2>
+    <p>Solify never custodies customer private keys or merchant funds. On-chain transactions settle directly into the merchant's configured Solana USDC wallet.</p>
+    <h2>3. Data Deletion &amp; GDPR Compliance</h2>
+    <p>Uninstalling the app immediately revokes and deletes the stored Shopify access token via the <code>app/uninstalled</code> webhook. We honor all Shopify mandatory compliance webhooks (<code>customers/data_request</code>, <code>customers/redact</code>, and <code>shop/redact</code>).</p>
+  </div>
+</body>
+</html>`;
+}
+
+function renderAdminHtml(shop) {
+  const safeShop = (shop || "demo-store.myshopify.com").replace(/[^a-zA-Z0-9.-]/g, "");
+  const appBridgeTags = SHOPIFY_API_KEY
+    ? `<meta name="shopify-api-key" content="${SHOPIFY_API_KEY}" />\n  <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>`
+    : "";
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${appBridgeTags}
   <title>Solify for Shopify — Merchant Settings</title>
   <style>
     :root { --bg:#09090b; --surface:#111114; --border:#27272a; --text:#fafafa; --text2:#a1a1aa; --accent:#00E599; }
@@ -154,9 +226,20 @@ function renderAdminHtml(shop) {
   </div>
   <script>
     const shopEl = document.getElementById("shopInput");
+    async function getAuthHeaders() {
+      const headers = { "Content-Type": "application/json" };
+      if (window.shopify && typeof window.shopify.idToken === "function") {
+        try {
+          const token = await window.shopify.idToken();
+          if (token) headers["Authorization"] = "Bearer " + token;
+        } catch {}
+      }
+      return headers;
+    }
     async function load() {
       const shop = shopEl.value.trim();
-      const res = await fetch("/api/settings?shop=" + encodeURIComponent(shop));
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/settings?shop=" + encodeURIComponent(shop), { headers });
       const data = await res.json();
       if (data.settings) {
         document.getElementById("solifyUrlInput").value = data.settings.solifyApiUrl || "";
@@ -173,9 +256,10 @@ function renderAdminHtml(shop) {
     document.getElementById("saveBtn").onclick = async () => {
       const msg = document.getElementById("saveMsg");
       msg.textContent = "Saving...";
+      const headers = await getAuthHeaders();
       const res = await fetch("/api/settings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           shop: shopEl.value.trim(),
           solifyApiUrl: document.getElementById("solifyUrlInput").value.trim(),
@@ -267,17 +351,39 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 4. Embedded Admin UI
+    // 4. Public Install Page & Privacy Policy (Required for Shopify App Store listing)
+    if (req.method === "GET" && pathname === "/install") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(renderInstallHtml());
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/privacy") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(renderPrivacyHtml());
+      return;
+    }
+
+    // 4b. Embedded Admin UI (with Shopify App Store required frame-ancestors CSP)
     if (req.method === "GET" && pathname === "/") {
       const shop = url.searchParams.get("shop") || "demo-store.myshopify.com";
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      const safeFrameShop = isValidShopDomain(shop) ? `https://${shop}` : "";
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": `frame-ancestors ${safeFrameShop ? `${safeFrameShop} ` : ""}https://admin.shopify.com;`,
+      });
       res.end(renderAdminHtml(shop));
       return;
     }
 
-    // 5. Merchant Settings API
+    // 5. Merchant Settings API (Enforces Shopify App Bridge Session Token JWT when configured)
     if (req.method === "GET" && pathname === "/api/settings") {
-      const shop = (url.searchParams.get("shop") || "demo-store.myshopify.com").trim();
+      let shop = (url.searchParams.get("shop") || "demo-store.myshopify.com").trim();
+      if (SHOPIFY_API_KEY && SHOPIFY_API_SECRET) {
+        const claims = verifyShopifySessionToken(req.headers.authorization || "", SHOPIFY_API_KEY, SHOPIFY_API_SECRET);
+        if (!claims) return sendJson(res, 401, { error: "Invalid or missing Shopify Session Token" });
+        shop = claims.shop;
+      }
       const db = loadDB();
       const cfg = getShopConfig(db, shop);
       return sendJson(res, 200, {
@@ -295,7 +401,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/settings") {
       const raw = await readRawBody(req);
       const body = JSON.parse(raw || "{}");
-      const shop = String(body.shop || "").trim();
+      let shop = String(body.shop || "").trim();
+      if (SHOPIFY_API_KEY && SHOPIFY_API_SECRET) {
+        const claims = verifyShopifySessionToken(req.headers.authorization || "", SHOPIFY_API_KEY, SHOPIFY_API_SECRET);
+        if (!claims) return sendJson(res, 401, { error: "Invalid or missing Shopify Session Token" });
+        shop = claims.shop;
+      }
       if (!shop) return sendJson(res, 400, { error: "shop is required" });
       const db = loadDB();
       const prev = getShopConfig(db, shop);
@@ -449,7 +560,26 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { received: true, event, shop });
     }
 
-    // 8. Shopify Mandatory GDPR Compliance Webhooks
+    // 8. Shopify app/uninstalled Webhook (Revokes stored OAuth token on uninstall)
+    if (req.method === "POST" && pathname === "/webhooks/shopify/uninstalled") {
+      const rawBody = await readRawBody(req);
+      const hmac = String(req.headers["x-shopify-hmac-sha256"] || "");
+      if (SHOPIFY_API_SECRET && !verifyShopifyWebhookHmac(rawBody, hmac, SHOPIFY_API_SECRET)) {
+        return sendJson(res, 401, { error: "Invalid Shopify webhook HMAC" });
+      }
+      const shop = String(req.headers["x-shopify-shop-domain"] || "").trim();
+      if (shop) {
+        const db = loadDB();
+        if (db.shops[shop]) {
+          db.shops[shop].accessToken = null;
+          db.shops[shop].uninstalledAt = new Date().toISOString();
+          saveDB(db);
+        }
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 9. Shopify Mandatory GDPR Compliance Webhooks
     if (req.method === "POST" && pathname === "/webhooks/shopify/compliance") {
       const rawBody = await readRawBody(req);
       const hmac = String(req.headers["x-shopify-hmac-sha256"] || "");

@@ -46,6 +46,43 @@ export function verifyShopifyAppProxySignature(searchParams, apiSecret) {
 }
 
 /**
+ * Verifies a Shopify App Bridge Session Token (HS256 JWT) signed with SHOPIFY_API_SECRET.
+ * Returns { shop, sub, exp } on success or null on failure.
+ */
+export function verifyShopifySessionToken(authHeaderOrToken, apiKey, apiSecret) {
+  if (!authHeaderOrToken || !apiKey || !apiSecret) return null;
+  const token = authHeaderOrToken.startsWith("Bearer ")
+    ? authHeaderOrToken.slice(7).trim()
+    : authHeaderOrToken.trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  const [headerB64, payloadB64, sigB64] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", apiSecret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest("base64url");
+  const a = Buffer.from(sigB64);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  try {
+    const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    if (header.alg !== "HS256") return null;
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== apiKey) return null;
+    if (typeof payload.exp === "number" && nowSec >= payload.exp) return null;
+    if (typeof payload.nbf === "number" && nowSec < payload.nbf - 5) return null;
+    const destHost = typeof payload.dest === "string" ? new URL(payload.dest).hostname : "";
+    if (!isValidShopDomain(destHost)) return null;
+    return { shop: destHost, sub: payload.sub || null, exp: payload.exp || null };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Verifies Shopify webhook header `X-Shopify-Hmac-Sha256` (base64).
  */
 export function verifyShopifyWebhookHmac(rawBody, hmacHeader, apiSecret) {

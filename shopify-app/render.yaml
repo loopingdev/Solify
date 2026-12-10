@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: solify-shopify-app
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PORT
+        value: "4400"
+      - key: APP_URL
+        sync: false
+      - key: SHOPIFY_API_KEY
+        sync: false
+      - key: SHOPIFY_API_SECRET
+        sync: false
+      - key: SOLIFY_API_URL
+        sync: false
+    disk:
+      name: solify-shopify-data
+      mountPath: /app/data
+      sizeGB: 1
