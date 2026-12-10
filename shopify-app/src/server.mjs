@@ -17,6 +17,21 @@ import {
 } from "./shopify-api.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Auto-load shopify-app/.env if present (without overriding existing process.env vars)
+const envFile = path.resolve(__dirname, "../.env");
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const k = trimmed.slice(0, eq).trim();
+    const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (!(k in process.env)) process.env[k] = v;
+  }
+}
+
 const PORT = Number(process.env.PORT || 4400);
 const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const SHOPIFY_API_KEY = (process.env.SHOPIFY_API_KEY || "").trim();
