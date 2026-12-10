@@ -153,7 +153,10 @@
     if (opts.defaultChainId) query.set("chain", String(opts.defaultChainId));
 
     const iframe = document.createElement("iframe");
-    iframe.src = `${data.checkoutUrl}?${query.toString()}`;
+    const safeCheckoutUrl = data.sessionId
+      ? `${baseUrl}/checkout/${encodeURIComponent(data.sessionId)}`
+      : data.checkoutUrl;
+    iframe.src = `${safeCheckoutUrl}?${query.toString()}`;
     iframe.setAttribute("scrolling", "no");
     iframe.style.cssText = "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;";
 

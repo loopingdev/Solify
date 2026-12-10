@@ -64,6 +64,17 @@ function extractApiKey(req: Request): string {
   return header.trim();
 }
 
+function getRequestBaseUrl(req: Request): string {
+  const envBase = (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/$/, "");
+  if (envBase && !envBase.includes("localhost") && !envBase.includes("127.0.0.1")) {
+    return envBase;
+  }
+  const proto = (req.header("x-forwarded-proto") || req.protocol || "http").split(",")[0].trim();
+  const host = (req.header("x-forwarded-host") || req.header("host") || "").split(",")[0].trim();
+  if (host) return `${proto}://${host}`;
+  return config.publicBaseUrl;
+}
+
 // --- QR Code SVG Generator with Centered Solify Logo (High Error Correction) ---
 app.get("/api/v1/qr", async (req: Request, res: Response) => {
   const text = typeof req.query.text === "string" ? req.query.text.trim() : "";
@@ -296,12 +307,13 @@ app.post("/api/v1/merchants", (req: Request, res: Response) => {
     webhookUrl: parsed.data.webhookUrl,
   });
 
+  const baseUrl = getRequestBaseUrl(req);
   return res.status(201).json({
     merchant,
     integration: {
-      embedScriptUrl: `${config.publicBaseUrl}/embed.js`,
-      htmlSnippet: `<script src="${config.publicBaseUrl}/embed.js"></script>\n<button data-solify-key="${merchant.publishableKey}" data-amount="25" data-item="Order #101">Pay with Any Crypto</button>`,
-      apiEndpoint: `${config.publicBaseUrl}/api/v1/checkout/sessions`,
+      embedScriptUrl: `${baseUrl}/embed.js`,
+      htmlSnippet: `<script src="${baseUrl}/embed.js"></script>\n<button data-solify-key="${merchant.publishableKey}" data-amount="25" data-item="Order #101">Pay with Any Crypto</button>`,
+      apiEndpoint: `${baseUrl}/api/v1/checkout/sessions`,
     },
   });
 });
@@ -312,11 +324,12 @@ app.get("/api/v1/merchants/mine", (req: Request, res: Response) => {
     return res.status(401).json({ error: "Solana wallet authentication required." });
   }
 
+  const baseUrl = getRequestBaseUrl(req);
   const stores = db.listMerchantsByOwner(ownerWallet).map((m) => {
     const sessions = db.listSessionsForMerchant(m.id);
     const paymentLinks = db.listPaymentLinksForMerchant(m.id).map((l) => ({
       ...l,
-      url: `${config.publicBaseUrl}/pay/${l.id}`,
+      url: `${baseUrl}/pay/${l.id}`,
     }));
     const paidSessions = sessions.filter((s) => s.status === "settled" || s.status === "submitted");
     const totalSettledUsdc = paidSessions.reduce((sum, s) => sum + s.amountUsd, 0);
@@ -609,9 +622,10 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
 
   webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
   const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
+  const baseUrl = getRequestBaseUrl(req);
   return res.status(201).json({
     sessionId: session.id,
-    checkoutUrl: `${config.publicBaseUrl}/checkout/${session.id}`,
+    checkoutUrl: `${baseUrl}/checkout/${session.id}`,
     expiresAt: session.expiresAt,
     session,
     ...(product ? { product } : {}),
@@ -795,10 +809,11 @@ app.post("/api/v1/payment-links", (req: Request, res: Response) => {
     return res.status(404).json({ error: "Store not found or not owned by your connected Solana wallet." });
   }
   const link = db.createPaymentLink(merchant, parsed.data);
+  const baseUrl = getRequestBaseUrl(req);
   return res.status(201).json({
     paymentLink: {
       ...link,
-      url: `${config.publicBaseUrl}/pay/${link.id}`,
+      url: `${baseUrl}/pay/${link.id}`,
     },
   });
 });
@@ -817,9 +832,10 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
     orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
   });
   webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
+  const baseUrl = getRequestBaseUrl(req);
   return res.json({
-    paymentLink: { ...link, url: `${config.publicBaseUrl}/pay/${link.id}` },
-    sessionUrl: `${config.publicBaseUrl}/pay/${link.id}/${session.id}`,
+    paymentLink: { ...link, url: `${baseUrl}/pay/${link.id}` },
+    sessionUrl: `${baseUrl}/pay/${link.id}/${session.id}`,
     session,
   });
 });
