@@ -1,13 +1,13 @@
 # Solify
 
-> **Accept Any Long-Tail Token Across 50+ Chains. Settle in Solana USDC.**
+> **Accept Any Token Across 50+ Chains. Settle in Solana USDC.**
 > Built for the **CoinGecko Long Tail Hackathon** — powered by **CoinGecko API** (Onchain & Price Data) and **`@zipzap-protocol/sdk`**.
 
 ---
 
 ## Why Solify?
 
-Long-tail token holders sit on billions in value across Solana memecoins, Base/Arbitrum/Kaia/Avalanche ecosystem tokens, and emerging L2s — but merchants only want **one clean, stable settlement asset: USDC on Solana**.
+token holders sit on billions in value across Solana memecoins, Base/Arbitrum/Kaia/Avalanche ecosystem tokens, and emerging L2s — but merchants only want **one clean, stable settlement asset: USDC on Solana**.
 
 **Solify** is a Stripe-simple merchant gateway that lets **any store** integrate crypto checkout in 10 seconds using an API key or 1-line `<script>` tag:
 
