@@ -1,4 +1,4 @@
-# Solify ⚡
+# Solify
 
 > **Accept Any Long-Tail Token Across 50+ Chains. Settle in Solana USDC.**
 > Built for the **CoinGecko Long Tail Hackathon** — powered by **CoinGecko API** (Onchain & Price Data) and **`@zipzap-protocol/sdk`**.
