@@ -36,6 +36,20 @@
     html[data-boot-tab="merchant"] #tab-home,
     html[data-boot-tab="embed"] #tab-home { display: none !important; }
     html[data-boot-tab="checkout"] #tab-checkout { display: block !important; }
+    html[data-boot-tab="checkout"]:not([data-checkout-ready="1"]) #tab-checkout { opacity: 0; }
+    html[data-boot-tab="checkout"]:not(.embed-mode):not([data-checkout-ready="1"])::after {
+      content: "Loading Solify Checkout...";
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #09090b;
+      color: #a1a1aa;
+      font-family: Inter, system-ui, sans-serif;
+      font-size: 13px;
+      z-index: 999;
+    }
+    #tab-checkout { transition: opacity 0.18s ease; }
   </style>
 </head>
 

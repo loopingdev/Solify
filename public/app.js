@@ -2409,12 +2409,22 @@ $("whNextBtn")?.addEventListener("click", () => {
 (async () => {
   const isEmbed = window.location.search.includes("embed=1");
   applyAllCodeHighlights();
-  const [initRes] = await Promise.all([
-    initSession(),
-    loadChains(),
-    isEmbed ? Promise.resolve() : restoreSolanaAuthSession(),
-  ]);
-  if (initRes?.autoQuote) {
-    await requestQuote();
+  try {
+    const [initRes] = await Promise.all([
+      initSession(),
+      loadChains(),
+      isEmbed ? Promise.resolve() : restoreSolanaAuthSession(),
+    ]);
+    if (initRes?.autoQuote) {
+      await requestQuote();
+    }
+  } finally {
+    document.documentElement.setAttribute("data-checkout-ready", "1");
+    if (isEmbed && window.parent && window.parent !== window) {
+      const mainEl = document.querySelector(".main");
+      const h = mainEl ? Math.ceil(mainEl.getBoundingClientRect().height + 24) : document.body.scrollHeight;
+      window.parent.postMessage({ type: "solify:resize", height: h }, "*");
+      window.parent.postMessage({ type: "solify:ready" }, "*");
+    }
   }
 })();

@@ -117,7 +117,18 @@
     loader.innerHTML =
       '<div style="width:26px;height:26px;border-radius:999px;border:2.5px solid #27272a;border-top-color:#00E599;animation:solifySpin 0.7s linear infinite;"></div><div>Opening Solify Checkout...</div><style>@keyframes solifySpin{to{transform:rotate(360deg)}}</style>';
 
+    let revealed = false;
+    let fallbackTimer = null;
+    const revealCheckout = () => {
+      if (revealed) return;
+      revealed = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      iframe.style.opacity = "1";
+      loader.remove();
+    };
+
     const close = () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       window.removeEventListener("message", onMessage);
       overlay.remove();
       if (typeof opts.onClose === "function") opts.onClose();
@@ -125,6 +136,10 @@
 
     const onMessage = (event) => {
       if (event.origin !== baseUrl) return;
+      if (event.data?.type === "solify:ready") {
+        revealCheckout();
+        return;
+      }
       if (event.data?.type === "solify:resize" && Number(event.data.height) > 200) {
         const maxPx = Math.floor(window.innerHeight * 0.92);
         modal.style.height = `${Math.min(Math.ceil(event.data.height), maxPx)}px`;
@@ -174,9 +189,11 @@
       : data.checkoutUrl;
     iframe.src = `${safeCheckoutUrl}?${query.toString()}`;
     iframe.setAttribute("scrolling", "no");
-    iframe.style.cssText = "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;";
+    iframe.style.cssText =
+      "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;opacity:0;transition:opacity 0.18s ease;";
     iframe.onload = () => {
-      loader.remove();
+      // Wait for solify:ready (after session, chains, tokens & initial quote load); 8s safety fallback
+      fallbackTimer = setTimeout(revealCheckout, 8000);
     };
 
     modal.appendChild(iframe);
