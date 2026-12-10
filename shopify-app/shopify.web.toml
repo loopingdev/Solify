@@ -1,6 +1,0 @@
-name = "solify-shopify-web"
-roles = ["frontend", "backend"]
-webhooks_path = "/webhooks/shopify/uninstalled"
-
-[commands]
-dev = "node src/server.mjs"
