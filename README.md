@@ -1,20 +1,20 @@
 # Solify
 
 > **Accept Any Token Across 50+ Chains. Settle in Solana USDC.**
-> Built for the **CoinGecko Long Tail Hackathon** — powered by **CoinGecko API** (Onchain & Price Data) and **`@zipzap-protocol/sdk`**.
+> Built for the **CoinGecko Long Tail Hackathon** — powered by **CoinGecko API** (Onchain & Price Data) and **[`@zipzap-protocol/sdk`](https://github.com/ZipZap-Protocol/zipzap-sdk)** by **[@ZipZap-Protocol](https://github.com/ZipZap-Protocol)**.
 
 ---
 
 ## Why Solify?
 
-token holders sit on billions in value across Solana memecoins, Base/Arbitrum/Kaia/Avalanche ecosystem tokens, and emerging L2s — but merchants only want **one clean, stable settlement asset: USDC on Solana**.
+Token holders sit on billions in value across Solana memecoins, Base/Arbitrum/Kaia/Avalanche ecosystem tokens, and emerging L2s — but merchants only want **one clean, stable settlement asset: USDC on Solana**.
 
 **Solify** is a Stripe-simple merchant gateway that lets **any store** integrate crypto checkout in 10 seconds using an API key or 1-line `<script>` tag:
 
 1. **Merchant sets a Solana USDC wallet** (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) and receives `pk_solify_...` / `sk_solify_...` API keys.
 2. **Buyer picks any of 50+ verified mainnets** and pays with **any token** — including live **CoinGecko Trending** or any pasted contract address.
 3. **CoinGecko API powers all token intelligence:** live USD pricing, 24h change, DEX pool liquidity (`reserve_in_usd`), 24h volume, verified logos, and thin-liquidity safety warnings.
-4. **`@zipzap-protocol/sdk` handles universal routing to Solana USDC:**
+4. **[`@zipzap-protocol/sdk`](https://www.npmjs.com/package/@zipzap-protocol/sdk) (by [@ZipZap-Protocol](https://github.com/ZipZap-Protocol)) handles universal routing to Solana USDC:**
    - **Direct Solana USDC** -> SPL transfer
    - **Solana SPL -> USDC** -> Atomic Jupiter SVM swap
    - **Cross-Chain Direct -> Solana USDC** -> LI.FI / Relay / deBridge DLN
@@ -88,7 +88,8 @@ COINGECKO_API_KEY=CG-...
 
 ## Attribution
 
-Price, market, and token metadata are **powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=solify&utm_medium=referral)**, and on-chain DEX pool liquidity & trending token data are provided via **[GeckoTerminal](https://www.geckoterminal.com/?utm_source=solify&utm_medium=referral)** in accordance with the [CoinGecko Attribution Guide](https://brand.coingecko.com/resources/attribution-guide).
+- **Token & Market Data:** Price, market, and token metadata are **powered by [CoinGecko API](https://www.coingecko.com/en/api?utm_source=solify&utm_medium=referral)**, and on-chain DEX pool liquidity & trending token data are provided via **[GeckoTerminal](https://www.geckoterminal.com/?utm_source=solify&utm_medium=referral)** in accordance with the [CoinGecko Attribution Guide](https://brand.coingecko.com/resources/attribution-guide).
+- **Universal Multi-Chain Routing SDK:** Cross-chain bridging & same-chain DEX aggregation are powered by **[`@zipzap-protocol/sdk`](https://github.com/ZipZap-Protocol/zipzap-sdk)** ([npm](https://www.npmjs.com/package/@zipzap-protocol/sdk)) built by **[@ZipZap-Protocol](https://github.com/ZipZap-Protocol)**.
 
 ## License
 
