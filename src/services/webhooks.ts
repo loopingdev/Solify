@@ -268,41 +268,75 @@ export class WebhookAndSettlementService {
     }
   }
 
-  private async runSweep() {
-    if (this.sweeping) return;
+  public async checkSingleSession(sessionId: string): Promise<CheckoutSession | undefined> {
+    const session = this.db.getSession(sessionId);
+    if (!session) return undefined;
+
+    if (session.status === "open") {
+      const expMs = new Date(session.expiresAt).getTime();
+      if (Number.isFinite(expMs) && Date.now() >= expMs) {
+        const expired = this.db.markSessionExpired(session.id);
+        if (expired) {
+          await this.emitSessionEvent("checkout.session.expired", expired);
+          return expired;
+        }
+      }
+      if (session.solanaReference && Date.now() >= this.solanaRpcCooldownUntil) {
+        await this.checkSolanaPayReference(session);
+      }
+    } else if (session.status === "submitted" && session.payment?.txHash) {
+      await this.checkSubmittedTransaction(session);
+    }
+
+    return this.db.getSession(sessionId);
+  }
+
+  public async runSweep(opts?: { includeAllQr?: boolean }): Promise<{ checked: number; expired: number; settled: number }> {
+    if (this.sweeping) return { checked: 0, expired: 0, settled: 0 };
     this.sweeping = true;
+    let checked = 0;
+    let expiredCount = 0;
+    let settledCount = 0;
     try {
       const active = this.db.listActiveSessions();
       const now = Date.now();
 
       for (const session of active) {
+        checked += 1;
         // 1. Check 15-minute expiry on open sessions
         if (session.status === "open") {
           const expMs = new Date(session.expiresAt).getTime();
           if (Number.isFinite(expMs) && now >= expMs) {
             const expired = this.db.markSessionExpired(session.id);
             if (expired) {
+              expiredCount += 1;
               await this.emitSessionEvent("checkout.session.expired", expired);
             }
             continue;
           }
 
-          // 2. Watch Solana Pay QR reference on-chain ONLY when a buyer has this session open
-          //    (avoids burning public Solana RPC quota on idle/abandoned demo sessions)
+          // 2. Watch Solana Pay QR reference on-chain when a buyer has this session open
+          //    or when triggered explicitly by cron sweep
           if (
             session.solanaReference &&
-            this.listeners.has(session.id) &&
+            (opts?.includeAllQr || this.listeners.has(session.id)) &&
             Date.now() >= this.solanaRpcCooldownUntil
           ) {
             await this.checkSolanaPayReference(session);
-            // Small spacing between RPC calls
+            if (this.db.getSession(session.id)?.status === "settled") {
+              settledCount += 1;
+            }
             await new Promise((r) => setTimeout(r, 350));
           }
         } else if (session.status === "submitted" && session.payment?.txHash) {
           // 3. Poll submitted browser/cross-chain txs until confirmed/settled
           await this.checkSubmittedTransaction(session);
+          if (this.db.getSession(session.id)?.status === "settled") {
+            settledCount += 1;
+          }
         }
       }
+      return { checked, expired: expiredCount, settled: settledCount };
     } finally {
       this.sweeping = false;
     }

@@ -401,6 +401,10 @@ function stopSessionEventStream() {
     state.sessionEventSource.close();
     state.sessionEventSource = null;
   }
+  if (state.sessionPollTimerId) {
+    clearInterval(state.sessionPollTimerId);
+    state.sessionPollTimerId = null;
+  }
 }
 
 function handleSessionSettled(session) {
@@ -458,24 +462,50 @@ function handleSessionSettled(session) {
 
 function subscribeToSessionEvents(sessionId) {
   stopSessionEventStream();
-  if (!sessionId || typeof EventSource === "undefined") return;
-  const es = new EventSource(`/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}/events`);
-  es.onmessage = (evt) => {
+  if (!sessionId) return;
+
+  if (typeof EventSource !== "undefined") {
+    const es = new EventSource(`/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}/events`);
+    es.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data);
+        if (!msg?.session) return;
+        if (msg.session.status === "settled") {
+          handleSessionSettled(msg.session);
+          stopSessionEventStream();
+        } else if (msg.session.status === "expired") {
+          handleSessionExpired();
+          stopSessionEventStream();
+        }
+      } catch {
+        // ignore malformed SSE heartbeat
+      }
+    };
+    state.sessionEventSource = es;
+  }
+
+  // Serverless-safe polling fallback (checks Solana QR / bridge settlement & expiry on demand)
+  state.sessionPollTimerId = setInterval(async () => {
+    if (!state.session || state.session.id !== sessionId) return;
+    if (state.session.status === "settled" || state.session.status === "expired") {
+      stopSessionEventStream();
+      return;
+    }
     try {
-      const msg = JSON.parse(evt.data);
-      if (!msg?.session) return;
-      if (msg.session.status === "settled") {
-        handleSessionSettled(msg.session);
+      const res = await fetch(`/api/v1/checkout/sessions/${encodeURIComponent(sessionId)}?check=1`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.session?.status === "settled") {
+        handleSessionSettled(data.session);
         stopSessionEventStream();
-      } else if (msg.session.status === "expired") {
+      } else if (data?.session?.status === "expired") {
         handleSessionExpired();
         stopSessionEventStream();
       }
     } catch {
-      // ignore malformed SSE heartbeat
+      // ignore transient poll errors
     }
-  };
-  state.sessionEventSource = es;
+  }, 6000);
 }
 
 function handleSessionExpired() {
@@ -1231,7 +1261,7 @@ async function authenticateWithSolanaAdapter(adapter) {
     const verifyRes = await fetch("/api/v1/auth/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ walletAddress: pubkey, signatureBase64 }),
+      body: JSON.stringify({ walletAddress: pubkey, signatureBase64, message: nonceData.message }),
     });
     const verifyData = await verifyRes.json();
     if (!verifyRes.ok || !verifyData.token) {

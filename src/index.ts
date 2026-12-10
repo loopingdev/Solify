@@ -30,7 +30,33 @@ const db = new SolifyStoreDB();
 const solify = new SolifyPaymentService();
 const walletAuth = new SolanaWalletAuth();
 const webhooks = new WebhookAndSettlementService(db, solify);
-webhooks.startWatcher(12_000);
+
+// Sync Neon Postgres state before handling dynamic routes & flush writes before serverless responses finish
+app.use(["/api", "/pay", "/demo"], async (req, res, next) => {
+  try {
+    await db.syncFromNeon(config.isVercel);
+    if (db.storageMode === "neon") {
+      const origJson = res.json.bind(res);
+      res.json = ((body: any) => {
+        db.flush()
+          .catch(() => {})
+          .finally(() => origJson(body));
+        return res;
+      }) as typeof res.json;
+
+      const origRedirect = res.redirect.bind(res);
+      res.redirect = ((...args: any[]) => {
+        db.flush()
+          .catch(() => {})
+          .finally(() => (origRedirect as any)(...args));
+        return res;
+      }) as typeof res.redirect;
+    }
+    next();
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Database sync failed" });
+  }
+});
 
 function extractApiKey(req: Request): string {
   const header = req.header("x-api-key") || req.header("authorization") || "";
@@ -91,8 +117,36 @@ app.get("/api/v1/health", (_req: Request, res: Response) => {
       tokenMint: SOLANA_USDC_MINT,
     },
     coingeckoPlan: config.coingeckoPlan,
+    storage: db.storageMode,
     sdk: "@zipzap-protocol/sdk@1.6.1",
   });
+});
+
+// --- External Cron / On-Demand Settlement & Expiry Sweep ---
+app.all("/api/v1/cron/sweep", async (req: Request, res: Response) => {
+  if (req.method !== "POST" && req.method !== "GET") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (config.cronSecret) {
+    const provided =
+      (req.header("x-cron-secret") || "").trim() ||
+      extractApiKey(req);
+    if (provided !== config.cronSecret) {
+      return res.status(401).json({ error: "Invalid or missing cron secret" });
+    }
+  }
+  try {
+    const stats = await webhooks.runSweep({ includeAllQr: true });
+    await db.flush();
+    return res.json({
+      ok: true,
+      storage: db.storageMode,
+      ranAt: new Date().toISOString(),
+      ...stats,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Sweep failed" });
+  }
 });
 
 // --- Chains & Tokens (Powered by ZipZap SDK + CoinGecko API) ---
@@ -181,11 +235,12 @@ app.post("/api/v1/auth/nonce", (req: Request, res: Response) => {
 app.post("/api/v1/auth/verify", (req: Request, res: Response) => {
   const walletAddress = String(req.body?.walletAddress || "").trim();
   const signatureBase64 = String(req.body?.signatureBase64 || "").trim();
+  const message = typeof req.body?.message === "string" ? req.body.message : undefined;
   if (!walletAddress || !signatureBase64) {
     return res.status(400).json({ error: "walletAddress and signatureBase64 are required." });
   }
   try {
-    const session = walletAuth.verifySignature({ walletAddress, signatureBase64 });
+    const session = walletAuth.verifySignature({ walletAddress, signatureBase64, message });
     return res.json({ authenticated: true, ...session });
   } catch (err: any) {
     return res.status(401).json({ error: err?.message || "Signature verification failed" });
@@ -563,8 +618,10 @@ app.post("/api/v1/checkout/sessions", (req: Request, res: Response) => {
   });
 });
 
-app.get("/api/v1/checkout/sessions/:sessionId", (req: Request, res: Response) => {
-  const session = db.getSession(String(req.params.sessionId));
+app.get("/api/v1/checkout/sessions/:sessionId", async (req: Request, res: Response) => {
+  const id = String(req.params.sessionId);
+  const shouldCheck = req.query.check === "1" || req.query.check === "true";
+  const session = shouldCheck ? await webhooks.checkSingleSession(id) : db.getSession(id);
   if (!session) return res.status(404).json({ error: "Checkout session not found" });
   return res.json({ session });
 });
@@ -768,16 +825,6 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
 });
 
 // --- Built-in Real Merchant Storefront Demo (/demo) + Live HMAC Webhook Receiver ---
-const demoReceivedWebhooks: Array<{
-  id: string;
-  event: string;
-  verified: boolean;
-  sessionId: string | null;
-  status: string | null;
-  amountUsd: number | null;
-  receivedAt: string;
-}> = [];
-
 function verifyDemoWebhookSignature(rawBody: string, sigHeader: string): boolean {
   if (!sigHeader) return false;
   const parts = Object.fromEntries(
@@ -820,13 +867,12 @@ app.post("/demo/webhooks/solify", (req: Request, res: Response) => {
     amountUsd: parsed?.data?.session?.amountUsd ?? null,
     receivedAt: new Date().toISOString(),
   };
-  demoReceivedWebhooks.unshift(entry);
-  if (demoReceivedWebhooks.length > 30) demoReceivedWebhooks.pop();
+  db.recordDemoWebhook(entry);
   return res.json({ received: true, verified });
 });
 
 app.get("/demo/api/webhooks-log", (_req: Request, res: Response) => {
-  return res.json({ webhooks: demoReceivedWebhooks });
+  return res.json({ webhooks: db.listDemoWebhooks() });
 });
 
 app.get(["/demo", "/demo/"], (_req: Request, res: Response) => {
@@ -871,6 +917,20 @@ app.get("*", (_req: Request, res: Response) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });
 
-app.listen(config.port, () => {
-  console.log(`⚡ Solify running at ${config.publicBaseUrl} (Settlement: Solana USDC · Data: CoinGecko API)`);
-});
+if (!config.isVercel) {
+  db.syncFromNeon()
+    .then(() => {
+      webhooks.startWatcher(12_000);
+      app.listen(config.port, () => {
+        console.log(
+          `⚡ Solify running at ${config.publicBaseUrl} (Storage: ${db.storageMode} · Settlement: Solana USDC · Data: CoinGecko API)`
+        );
+      });
+    })
+    .catch((err) => {
+      console.error("Failed to initialize Solify storage:", err);
+      process.exit(1);
+    });
+}
+
+export default app;

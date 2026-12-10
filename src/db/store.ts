@@ -1,3 +1,4 @@
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { Keypair } from "@solana/web3.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -119,22 +120,138 @@ export interface WebhookDelivery {
   createdAt: string;
 }
 
+export interface DemoWebhookLog {
+  id: string;
+  event: string;
+  verified: boolean;
+  sessionId: string | null;
+  status: string | null;
+  amountUsd: number | null;
+  receivedAt: string;
+}
+
 interface DatabaseSchema {
   merchants: MerchantStore[];
   sessions: CheckoutSession[];
   products?: Product[];
   paymentLinks?: PaymentLink[];
   webhookDeliveries?: WebhookDelivery[];
+  demoWebhooks?: DemoWebhookLog[];
 }
 
 export const DEFAULT_SESSION_TTL_MINUTES = 15;
 
 export class SolifyStoreDB {
-  private data: DatabaseSchema = { merchants: [], sessions: [], products: [], paymentLinks: [], webhookDeliveries: [] };
+  private data: DatabaseSchema = {
+    merchants: [],
+    sessions: [],
+    products: [],
+    paymentLinks: [],
+    webhookDeliveries: [],
+    demoWebhooks: [],
+  };
+  private readonly sql: NeonQueryFunction<false, false> | null = config.databaseUrl
+    ? neon(config.databaseUrl)
+    : null;
+  public readonly storageMode: "neon" | "file" = this.sql ? "neon" : "file";
+  private neonTableReady = false;
+  private neonLoadedOnce = false;
+  private pendingSave: Promise<void> = Promise.resolve();
+  private dirtyForNeon = false;
 
   constructor() {
+    if (!this.sql) {
+      this.load();
+      this.ensureDemoMerchant();
+    }
+  }
+
+  public async syncFromNeon(force = false): Promise<void> {
+    if (!this.sql) return;
+    if (this.neonLoadedOnce && !force) return;
+
+    if (!this.neonTableReady) {
+      await this.sql`
+        CREATE TABLE IF NOT EXISTS solify_state (
+          id TEXT PRIMARY KEY,
+          payload JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      this.neonTableReady = true;
+    }
+
+    const rows = await this.sql`SELECT payload FROM solify_state WHERE id = 'main' LIMIT 1`;
+    const row = rows[0] as { payload?: DatabaseSchema } | undefined;
+    if (row?.payload && Array.isArray(row.payload.merchants) && Array.isArray(row.payload.sessions)) {
+      this.data = {
+        merchants: row.payload.merchants,
+        sessions: row.payload.sessions,
+        products: Array.isArray(row.payload.products) ? row.payload.products : [],
+        paymentLinks: Array.isArray(row.payload.paymentLinks) ? row.payload.paymentLinks : [],
+        webhookDeliveries: Array.isArray(row.payload.webhookDeliveries) ? row.payload.webhookDeliveries : [],
+        demoWebhooks: Array.isArray(row.payload.demoWebhooks) ? row.payload.demoWebhooks : [],
+      };
+      this.neonLoadedOnce = true;
+      // Ensure demo product/link exist if migrating from older state
+      const needsSeed =
+        this.data.merchants.length === 0 ||
+        !this.data.paymentLinks?.length ||
+        !this.data.products?.length;
+      if (needsSeed) {
+        this.ensureDemoMerchant();
+        await this.flush();
+      }
+      return;
+    }
+
+    // First-time Neon bootstrap: import local seed or create default demo store
     this.load();
     this.ensureDemoMerchant();
+    this.neonLoadedOnce = true;
+    await this.flush();
+  }
+
+  public async flush(): Promise<void> {
+    if (!this.sql) return;
+    if (this.dirtyForNeon) {
+      this.dirtyForNeon = false;
+      const snapshot = JSON.stringify(this.data);
+      this.pendingSave = this.pendingSave
+        .catch(() => {})
+        .then(async () => {
+          if (!this.neonTableReady) {
+            await this.sql!`
+              CREATE TABLE IF NOT EXISTS solify_state (
+                id TEXT PRIMARY KEY,
+                payload JSONB NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+              )
+            `;
+            this.neonTableReady = true;
+          }
+          await this.sql!`
+            INSERT INTO solify_state (id, payload, updated_at)
+            VALUES ('main', ${snapshot}::jsonb, NOW())
+            ON CONFLICT (id)
+            DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+          `;
+        });
+    }
+    await this.pendingSave;
+  }
+
+  public recordDemoWebhook(entry: DemoWebhookLog): void {
+    if (!this.data.demoWebhooks) this.data.demoWebhooks = [];
+    this.data.demoWebhooks.unshift(entry);
+    if (this.data.demoWebhooks.length > 30) {
+      this.data.demoWebhooks = this.data.demoWebhooks.slice(0, 30);
+    }
+    this.save();
+  }
+
+  public listDemoWebhooks(): DemoWebhookLog[] {
+    return this.data.demoWebhooks || [];
   }
 
   private load() {
@@ -158,6 +275,16 @@ export class SolifyStoreDB {
   }
 
   private save() {
+    if (this.sql) {
+      this.dirtyForNeon = true;
+      // Fire background upsert when running as persistent server; Vercel middleware awaits flush()
+      if (!config.isVercel) {
+        this.flush().catch((err) => {
+          console.error("[SolifyStoreDB] Neon save error:", err?.message || err);
+        });
+      }
+      return;
+    }
     const dir = path.dirname(config.dataFilePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(config.dataFilePath, JSON.stringify(this.data, null, 2), "utf8");
