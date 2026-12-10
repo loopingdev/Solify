@@ -43,7 +43,10 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },
+  "overrides": {
+    "uuid": "^11.1.0"
+  },
   "engines": {
-    "node": ">=18.18.0"
+    "node": "22.x"
   }
 }
