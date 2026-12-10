@@ -129,6 +129,13 @@ function setHighlightedCode(elId, rawCode, lang) {
 }
 
 function applyAllCodeHighlights() {
+  const origin = window.location.origin;
+  ["embedHtmlCode", "embedReactCode", "embedCurlCode"].forEach((id) => {
+    const el = $(id);
+    if (el && el.textContent.includes("http://localhost:4200") && origin !== "http://localhost:4200") {
+      el.textContent = el.textContent.replaceAll("http://localhost:4200", origin);
+    }
+  });
   setHighlightedCode("embedHtmlCode", null, "html");
   setHighlightedCode("embedReactCode", null, "js");
   setHighlightedCode("embedCurlCode", null, "bash");
