@@ -7,14 +7,14 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/pay/(.*)", "destination": "/api/index" },
-    { "source": "/checkout/(.*)", "destination": "/api/index" },
-    { "source": "/demo", "destination": "/api/index" },
-    { "source": "/demo/(.*)", "destination": "/api/index" },
-    { "source": "/merchant", "destination": "/api/index" },
-    { "source": "/merchant/(.*)", "destination": "/api/index" },
-    { "source": "/docs", "destination": "/api/index" },
-    { "source": "/docs/(.*)", "destination": "/api/index" }
+    { "source": "/api/(.*)", "destination": "/api/index?__path=/api/$1" },
+    { "source": "/pay/(.*)", "destination": "/api/index?__path=/pay/$1" },
+    { "source": "/checkout/(.*)", "destination": "/api/index?__path=/checkout/$1" },
+    { "source": "/demo", "destination": "/api/index?__path=/demo" },
+    { "source": "/demo/(.*)", "destination": "/api/index?__path=/demo/$1" },
+    { "source": "/merchant", "destination": "/api/index?__path=/merchant" },
+    { "source": "/merchant/(.*)", "destination": "/api/index?__path=/merchant/$1" },
+    { "source": "/docs", "destination": "/api/index?__path=/docs" },
+    { "source": "/docs/(.*)", "destination": "/api/index?__path=/docs/$1" }
   ]
 }
