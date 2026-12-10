@@ -3,19 +3,22 @@
 
 client_id = "d8efad2cc292a843d9225b4bc5eeb428"
 name = "Solify — Pay with Any Crypto"
-application_url = "https://your-shopify-app-domain.example"
+application_url = "https://example.com"
 embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
 
 [access_scopes]
 scopes = "read_products,write_draft_orders,write_orders,write_app_proxy"
 
 [auth]
 redirect_urls = [
-  "https://your-shopify-app-domain.example/auth/callback"
+  "https://example.com/auth/callback"
 ]
 
 [app_proxy]
-url = "https://your-shopify-app-domain.example/apps/solify"
+url = "https://example.com/apps/solify"
 subpath = "solify"
 prefix = "apps"
 

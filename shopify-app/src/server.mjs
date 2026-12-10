@@ -33,7 +33,7 @@ if (fs.existsSync(envFile)) {
 }
 
 const PORT = Number(process.env.PORT || 4400);
-const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
+const APP_URL = (process.env.SHOPIFY_APP_URL || process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const SHOPIFY_API_KEY = (process.env.SHOPIFY_API_KEY || "").trim();
 const SHOPIFY_API_SECRET = (process.env.SHOPIFY_API_SECRET || "").trim();
 const SHOPIFY_SCOPES = process.env.SHOPIFY_SCOPES || "read_products,write_draft_orders,write_orders,write_app_proxy";
