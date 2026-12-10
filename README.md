@@ -77,7 +77,10 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:4200`.
+Open `http://localhost:4200` (or `http://localhost:4200/demo` for the full sample merchant storefront).
+
+### Shopify App (`shopify-app/`)
+Any Shopify store can install the included Theme App Extension + Draft Order/Webhook sync bridge in [`shopify-app/`](shopify-app/README.md) — zero code, automatic Paid order creation, and Shopify inventory sync on `checkout.session.settled`.
 
 ### CoinGecko API Configuration
 Solify works out-of-the-box in `keyless` mode (CoinGecko Public + GeckoTerminal Onchain API) and supports Demo/Pro keys in `.env`:
