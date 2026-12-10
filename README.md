@@ -16,7 +16,7 @@ Long-tail token holders sit on billions in value across Solana memecoins, Base/A
 3. **CoinGecko API powers all token intelligence:** live USD pricing, 24h change, DEX pool liquidity (`reserve_in_usd`), 24h volume, verified logos, and thin-liquidity safety warnings.
 4. **`@zipzap-protocol/sdk` handles universal routing to Solana USDC:**
    - **Direct Solana USDC** -> SPL transfer
-   - **Solana Long-Tail SPL -> USDC** -> Atomic Jupiter SVM swap
+   - **Solana SPL -> USDC** -> Atomic Jupiter SVM swap
    - **Cross-Chain Direct -> Solana USDC** -> LI.FI / Relay / deBridge DLN
    - **Non-Bridgeable Token -> Same-Chain Pre-Swap -> Bridge to Solana USDC** (via `ZipZapRouter` on core chains OR same-chain LI.FI/Relay swap on any of the 50+ mainnets)
    - **Isolated Chain -> Multi-Hop Cross-Chain Bridge** (`Source -> Arbitrum/Base USDC -> Solana USDC`)
