@@ -860,6 +860,10 @@ app.get("/checkout/:sessionId", (_req: Request, res: Response) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });
 
+app.get(["/merchant", "/merchant/:section", "/docs", "/docs/:section"], (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
 app.get("*", (_req: Request, res: Response) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });

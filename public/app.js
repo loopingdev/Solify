@@ -31,6 +31,7 @@ const state = {
   autoRefreshCountdown: 10,
   quoteSeq: 0,
   merchantSubTab: "overview",
+  docsSnippetTab: "html",
   orderFilter: "all",
   ordersPage: 1,
   ordersPerPage: 10,
@@ -173,7 +174,71 @@ function startAutoRefresh() {
   }, 1000);
 }
 
-function switchTab(tabName) {
+const MERCHANT_SUB_SLUGS = {
+  overview: "/merchant",
+  orders: "/merchant/orders",
+  links: "/merchant/links",
+  products: "/merchant/products",
+  webhooks: "/merchant/webhooks",
+  create: "/merchant/new-store",
+};
+
+const DOCS_TAB_SLUGS = {
+  html: "/docs",
+  react: "/docs/react",
+  api: "/docs/api",
+  webhooks: "/docs/webhooks",
+};
+
+function resolveRouteFromPath(pathname) {
+  const clean = (pathname || "/").replace(/\/+$/, "") || "/";
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length === 0) {
+    return { tab: "home", merchantSub: "overview", docsTab: "html" };
+  }
+  const head = parts[0].toLowerCase();
+  const sub = (parts[1] || "").toLowerCase();
+  if (head === "merchant") {
+    const subMap = {
+      "": "overview",
+      overview: "overview",
+      orders: "orders",
+      links: "links",
+      products: "products",
+      webhooks: "webhooks",
+      "new-store": "create",
+      create: "create",
+    };
+    return { tab: "merchant", merchantSub: subMap[sub] || "overview", docsTab: state.docsSnippetTab || "html" };
+  }
+  if (head === "docs" || head === "integrate") {
+    const tabMap = {
+      "": "html",
+      html: "html",
+      react: "react",
+      api: "api",
+      webhooks: "webhooks",
+    };
+    return { tab: "embed", merchantSub: state.merchantSubTab || "overview", docsTab: tabMap[sub] || "html" };
+  }
+  return { tab: "home", merchantSub: "overview", docsTab: "html" };
+}
+
+function syncUrlSlug(targetPath, title, opts = {}) {
+  if (opts.skipHistory) return;
+  if (window.location.search.includes("embed=1")) return;
+  if (window.location.pathname.startsWith("/checkout/") || window.location.pathname.startsWith("/pay/")) {
+    // Allow leaving checkout/pay when user clicks a top nav tab explicitly
+    if (!opts.force) return;
+  }
+  if (title) document.title = title;
+  if (window.location.pathname !== targetPath) {
+    const fn = opts.replace ? "replaceState" : "pushState";
+    window.history[fn]({ path: targetPath }, "", targetPath);
+  }
+}
+
+function switchTab(tabName, opts = {}) {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === tabName);
   });
@@ -188,6 +253,18 @@ function switchTab(tabName) {
     startAutoRefresh();
   } else {
     stopAutoRefresh();
+  }
+
+  if (tabName === "home") {
+    syncUrlSlug("/", "Solify — Accept Any Token. Settle in Solana USDC.", { ...opts, force: true });
+  } else if (tabName === "merchant") {
+    const slug = MERCHANT_SUB_SLUGS[state.merchantSubTab] || "/merchant";
+    const subLabel = state.merchantSubTab === "overview" ? "" : ` · ${state.merchantSubTab.replace(/^./, (c) => c.toUpperCase())}`;
+    syncUrlSlug(slug, `Merchant Console${subLabel} — Solify`, { ...opts, force: true });
+  } else if (tabName === "embed") {
+    const slug = DOCS_TAB_SLUGS[state.docsSnippetTab] || "/docs";
+    const tabLabel = state.docsSnippetTab === "html" ? "" : ` · ${state.docsSnippetTab.toUpperCase()}`;
+    syncUrlSlug(slug, `Docs${tabLabel} — Solify`, { ...opts, force: true });
   }
 }
 
@@ -298,7 +375,10 @@ async function initSession() {
     switchTab("checkout");
     return { autoQuote: true };
   }
-  switchTab("home");
+  const route = resolveRouteFromPath(window.location.pathname);
+  switchMerchantSubTab(route.merchantSub, { skipHistory: true });
+  switchDocsSnippetTab(route.docsTab, { skipHistory: true });
+  switchTab(route.tab, { skipHistory: true });
   return { autoQuote: false };
 }
 
@@ -1262,7 +1342,7 @@ async function loadOwnedStores() {
   renderActiveOwnedStore();
 }
 
-function switchMerchantSubTab(subName) {
+function switchMerchantSubTab(subName, opts = {}) {
   state.merchantSubTab = subName;
   document.querySelectorAll("[data-merchant-sub]").forEach((b) => {
     b.classList.toggle("active", b.dataset.merchantSub === subName);
@@ -1270,6 +1350,11 @@ function switchMerchantSubTab(subName) {
   ["overview", "orders", "links", "products", "webhooks", "create"].forEach((s) => {
     $(`merchant-sub-${s}`)?.classList.toggle("hidden", s !== subName);
   });
+  if (!opts.skipHistory && !$("tab-merchant")?.classList.contains("hidden")) {
+    const slug = MERCHANT_SUB_SLUGS[subName] || "/merchant";
+    const subLabel = subName === "overview" ? "" : ` · ${subName.replace(/^./, (c) => c.toUpperCase())}`;
+    syncUrlSlug(slug, `Merchant Console${subLabel} — Solify`, { ...opts, force: true });
+  }
 }
 
 function renderOrdersTable(sessions) {
@@ -2209,16 +2294,34 @@ document.querySelectorAll(".pay-method-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchPayMethod(btn.dataset.payMethod));
 });
 
-document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const active = btn.dataset.snippetTab;
-    document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
-      b.classList.toggle("primary", b.dataset.snippetTab === active);
-    });
-    ["html", "react", "api", "webhooks"].forEach((t) => {
-      $(`snippet-${t}`)?.classList.toggle("hidden", t !== active);
-    });
+function switchDocsSnippetTab(active, opts = {}) {
+  state.docsSnippetTab = active || "html";
+  document.querySelectorAll("[data-snippet-tab]").forEach((b) => {
+    b.classList.toggle("primary", b.dataset.snippetTab === state.docsSnippetTab);
   });
+  ["html", "react", "api", "webhooks"].forEach((t) => {
+    $(`snippet-${t}`)?.classList.toggle("hidden", t !== state.docsSnippetTab);
+  });
+  if (!opts.skipHistory && !$("tab-embed")?.classList.contains("hidden")) {
+    const slug = DOCS_TAB_SLUGS[state.docsSnippetTab] || "/docs";
+    const tabLabel = state.docsSnippetTab === "html" ? "" : ` · ${state.docsSnippetTab.toUpperCase()}`;
+    syncUrlSlug(slug, `Docs${tabLabel} — Solify`, { ...opts, force: true });
+  }
+}
+
+document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => switchDocsSnippetTab(btn.dataset.snippetTab));
+});
+
+window.addEventListener("popstate", () => {
+  if (window.location.pathname.startsWith("/checkout/") || window.location.pathname.startsWith("/pay/")) {
+    window.location.reload();
+    return;
+  }
+  const route = resolveRouteFromPath(window.location.pathname);
+  switchMerchantSubTab(route.merchantSub, { skipHistory: true });
+  switchDocsSnippetTab(route.docsTab, { skipHistory: true });
+  switchTab(route.tab, { skipHistory: true });
 });
 
 document.querySelectorAll("[data-copy-target]").forEach((btn) => {
