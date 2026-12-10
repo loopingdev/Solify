@@ -14,6 +14,29 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (function () {
+      var p = window.location.pathname || "/";
+      var q = window.location.search || "";
+      var html = document.documentElement;
+      if (q.indexOf("embed=1") !== -1) html.classList.add("embed-mode");
+      if (q.indexOf("embed=1") !== -1 || p.indexOf("/checkout/") === 0 || p.indexOf("/pay/") === 0) {
+        html.setAttribute("data-boot-tab", "checkout");
+      } else if (p === "/merchant" || p.indexOf("/merchant/") === 0) {
+        html.setAttribute("data-boot-tab", "merchant");
+      } else if (p === "/docs" || p.indexOf("/docs/") === 0 || p === "/integrate") {
+        html.setAttribute("data-boot-tab", "embed");
+      }
+    })();
+  </script>
+  <style>
+    html[data-boot-tab="checkout"] #topbar,
+    html[data-boot-tab="checkout"] #siteFooter,
+    html[data-boot-tab="checkout"] #tab-home,
+    html[data-boot-tab="merchant"] #tab-home,
+    html[data-boot-tab="embed"] #tab-home { display: none !important; }
+    html[data-boot-tab="checkout"] #tab-checkout { display: block !important; }
+  </style>
 </head>
 
 <body>

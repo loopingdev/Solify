@@ -246,6 +246,7 @@ function syncUrlSlug(targetPath, title, opts = {}) {
 }
 
 function switchTab(tabName, opts = {}) {
+  document.documentElement.removeAttribute("data-boot-tab");
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === tabName);
   });
@@ -2406,10 +2407,13 @@ $("whNextBtn")?.addEventListener("click", () => {
 });
 
 (async () => {
+  const isEmbed = window.location.search.includes("embed=1");
   applyAllCodeHighlights();
-  const initRes = await initSession();
-  await loadChains();
-  await restoreSolanaAuthSession();
+  const [initRes] = await Promise.all([
+    initSession(),
+    loadChains(),
+    isEmbed ? Promise.resolve() : restoreSolanaAuthSession(),
+  ]);
   if (initRes?.autoQuote) {
     await requestQuote();
   }

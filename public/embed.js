@@ -98,17 +98,10 @@
   }
 
   async function openSolifyCheckout(opts) {
-    let data;
-    try {
-      data = await createSession(opts);
-    } catch (err) {
-      alert(`Solify Checkout Error: ${err.message}`);
-      return null;
-    }
-
     const existing = document.getElementById("solify-embed-overlay");
     if (existing) existing.remove();
 
+    // Open modal shell immediately on click (0ms delay) with a sleek loader while session initializes
     const overlay = document.createElement("div");
     overlay.id = "solify-embed-overlay";
     overlay.style.cssText =
@@ -117,6 +110,12 @@
     const modal = document.createElement("div");
     modal.style.cssText =
       "position:relative;width:100%;max-width:1060px;height:min(92vh,760px);max-height:92vh;background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);transition:height 0.16s ease;";
+
+    const loader = document.createElement("div");
+    loader.style.cssText =
+      "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#09090b;color:#a1a1aa;font-family:Inter,system-ui,sans-serif;font-size:13px;z-index:5;";
+    loader.innerHTML =
+      '<div style="width:26px;height:26px;border-radius:999px;border:2.5px solid #27272a;border-top-color:#00E599;animation:solifySpin 0.7s linear infinite;"></div><div>Opening Solify Checkout...</div><style>@keyframes solifySpin{to{transform:rotate(360deg)}}</style>';
 
     const close = () => {
       window.removeEventListener("message", onMessage);
@@ -149,6 +148,23 @@
       "position:absolute;top:12px;right:14px;z-index:10;background:#18181b;color:#fafafa;border:1px solid #3f3f46;border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:13px;";
     closeBtn.onclick = close;
 
+    modal.appendChild(closeBtn);
+    modal.appendChild(loader);
+    overlay.appendChild(modal);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    document.body.appendChild(overlay);
+
+    let data;
+    try {
+      data = await createSession(opts);
+    } catch (err) {
+      close();
+      alert(`Solify Checkout Error: ${err.message}`);
+      return null;
+    }
+
     const query = new URLSearchParams({ embed: "1" });
     if (opts.defaultChainId) query.set("chain", String(opts.defaultChainId));
 
@@ -159,14 +175,11 @@
     iframe.src = `${safeCheckoutUrl}?${query.toString()}`;
     iframe.setAttribute("scrolling", "no");
     iframe.style.cssText = "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;";
+    iframe.onload = () => {
+      loader.remove();
+    };
 
-    modal.appendChild(closeBtn);
     modal.appendChild(iframe);
-    overlay.appendChild(modal);
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) close();
-    });
-    document.body.appendChild(overlay);
     return data;
   }
 
