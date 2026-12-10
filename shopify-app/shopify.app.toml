@@ -1,7 +1,7 @@
 # Shopify CLI App Configuration for Solify
 # Docs: https://shopify.dev/docs/apps/tools/cli/configuration
 
-client_id = "REPLACE_WITH_SHOPIFY_PARTNER_CLIENT_ID"
+client_id = "d8efad2cc292a843d9225b4bc5eeb428"
 name = "Solify — Pay with Any Crypto"
 application_url = "https://your-shopify-app-domain.example"
 embedded = true
