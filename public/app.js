@@ -277,25 +277,29 @@ async function initSession() {
     }
   }
 
-  // 3. Default Landing: Product Homepage (with sandbox demo session ready on Demo Checkout tab)
-  const res = await fetch("/api/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": "pk_solify_demo_hackathon_2026",
-    },
-    body: JSON.stringify({
-      amountUsd: 25,
-      itemName: "Demo Order — Pro Developer License",
-      orderId: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
-    }),
-  });
-  const data = await res.json();
-  state.session = data.session;
-  renderSessionHeader();
-  $("demoCheckoutBanner").classList.remove("hidden");
-  switchTab(isEmbed ? "checkout" : "home");
-  return { autoQuote: isEmbed };
+  // 3. Default Landing: Product Homepage (real checkout opens via /demo, /pay/:linkId, or /checkout/:sessionId)
+  if (isEmbed) {
+    const res = await fetch("/api/v1/checkout/sessions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": "pk_solify_demo_hackathon_2026",
+      },
+      body: JSON.stringify({
+        amountUsd: 25,
+        itemName: "Demo Order — Pro Developer License",
+        orderId: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
+      }),
+    });
+    const data = await res.json();
+    state.session = data.session;
+    renderSessionHeader();
+    $("demoCheckoutBanner").classList.remove("hidden");
+    switchTab("checkout");
+    return { autoQuote: true };
+  }
+  switchTab("home");
+  return { autoQuote: false };
 }
 
 function stopSessionExpiryTimer() {
@@ -1872,7 +1876,7 @@ document.querySelectorAll(".nav-btn").forEach((b) => {
   b.addEventListener("click", () => switchTab(b.dataset.tab));
 });
 $("heroLaunchMerchantBtn")?.addEventListener("click", () => switchTab("merchant"));
-$("heroTryDemoBtn")?.addEventListener("click", () => switchTab("checkout"));
+$("heroTryDemoBtn")?.addEventListener("click", () => window.open("/demo", "_blank", "noopener,noreferrer"));
 $("footerEmbedBtn")?.addEventListener("click", () => switchTab("embed"));
 $("footerMerchantBtn")?.addEventListener("click", () => switchTab("merchant"));
 $("demoCreateOwnStoreBtn")?.addEventListener("click", () => switchTab("merchant"));

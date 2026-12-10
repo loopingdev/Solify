@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acme Dev Store — Real Solify Merchant Demo (React + HTML + 1-Link + Webhooks)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    // Works both when served from Solify at /demo AND standalone via `node demo/server.mjs` (port 4300)
+    (function () {
+      const isHostedInSolify = window.location.pathname.startsWith("/demo");
+      const embedSrc = isHostedInSolify ? "/embed.js" : "http://localhost:4200/embed.js";
+      document.write('<script src="' + embedSrc + '"><\/script>');
+    })();
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-2: #18181c;
+      --border: #27272a;
+      --text: #fafafa;
+      --text-2: #a1a1aa;
+      --text-3: #71717a;
+      --accent: #00E599;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", monospace; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 9, 11, 0.9);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(8px);
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .brand-dot { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #04150e; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+    main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    label { display: block; font-size: 11.5px; color: var(--text-2); margin-bottom: 5px; font-weight: 500; }
+    input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .products-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      background: var(--surface-2);
+      text-decoration: none;
+    }
+    .tag.green {
+      color: var(--accent);
+      border-color: rgba(0, 229, 153, 0.35);
+      background: rgba(0, 229, 153, 0.08);
+    }
+    .price { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      width: 100%;
+    }
+    .btn:hover { border-color: #3f3f46; }
+    .btn.primary { background: var(--accent); color: #04150e; border-color: var(--accent); }
+    .btn.primary:hover { filter: brightness(1.06); }
+    .log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .log-grid { grid-template-columns: 1fr; } }
+    .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+    .log-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script>
+    const { useState, useEffect, createElement: h } = React;
+    const isHostedInSolify = window.location.pathname.startsWith("/demo");
+    const solifyOrigin = isHostedInSolify ? window.location.origin : "http://localhost:4200";
+    const webhookEndpointUrl = isHostedInSolify
+      ? `${window.location.origin}/demo/webhooks/solify`
+      : `${window.location.origin}/webhooks/solify`;
+    const webhooksLogApi = isHostedInSolify ? "/demo/api/webhooks-log" : "/api/webhooks-log";
+
+    function SampleMerchantApp() {
+      const [apiKey, setApiKey] = useState("pk_solify_demo_hackathon_2026");
+      const [payLinkUrl, setPayLinkUrl] = useState(`${solifyOrigin}/pay/lnk_solify_demo`);
+      const [defaultChainId, setDefaultChainId] = useState(1);
+      const [sdkLogs, setSdkLogs] = useState([]);
+      const [webhooks, setWebhooks] = useState([]);
+      const [demoStock, setDemoStock] = useState(null);
+
+      const pushLog = (type, detail) => {
+        setSdkLogs((prev) => [
+          { id: Date.now() + Math.random(), type, detail, time: new Date().toLocaleTimeString() },
+          ...prev.slice(0, 20),
+        ]);
+      };
+
+      const refreshDemoProductStock = async () => {
+        try {
+          const res = await fetch(`${solifyOrigin}/api/v1/products/prod_solify_demo_hwkey`);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data?.product) setDemoStock(data.product);
+        } catch {
+          // ignore if Solify API unreachable
+        }
+      };
+
+      // Poll webhook receiver & live demo product stock every 4s
+      useEffect(() => {
+        let alive = true;
+        const poll = async () => {
+          refreshDemoProductStock();
+          try {
+            const res = await fetch(webhooksLogApi);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (alive && Array.isArray(data.webhooks)) setWebhooks(data.webhooks);
+          } catch {
+            // running as file:// without server
+          }
+        };
+        poll();
+        const id = setInterval(poll, 4000);
+        return () => {
+          alive = false;
+          clearInterval(id);
+        };
+      }, []);
+
+      const handleReactCheckout = (product) => {
+        if (!window.Solify) {
+          alert(`Solify embed.js not loaded. Make sure Solify is running at ${solifyOrigin}.`);
+          return;
+        }
+        pushLog("openCheckout", `${product.name} ($${product.price}) · chain=${defaultChainId}`);
+        window.Solify.openCheckout({
+          apiKey: apiKey.trim(),
+          amountUsd: product.price,
+          itemName: product.name,
+          orderId: `ACME-${Math.floor(1000 + Math.random() * 9000)}`,
+          defaultChainId: Number(defaultChainId) || 1,
+          expiresInMinutes: 15,
+          onSuccess: ({ sessionId, txHash }) => {
+            pushLog("onSuccess (submitted)", `session=${sessionId} tx=${txHash}`);
+          },
+          onSettled: ({ sessionId, txHash, amountUsd }) => {
+            pushLog("onSettled (Solana USDC)", `session=${sessionId} $${amountUsd} tx=${txHash}`);
+            refreshDemoProductStock();
+          },
+          onExpired: ({ sessionId }) => {
+            pushLog("onExpired (15m TTL)", `session=${sessionId}`);
+            refreshDemoProductStock();
+          },
+          onClose: () => {
+            pushLog("onClose", "Buyer closed Solify modal");
+            refreshDemoProductStock();
+          },
+        });
+      };
+
+      return h("div", null,
+        // Header
+        h("header", null,
+          h("div", { className: "header-inner" },
+            h("div", { className: "brand" },
+              h("span", { className: "brand-dot" }, "A"),
+              h("span", null, "Acme Dev Store"),
+              h("span", { className: "tag green" }, "Real Solify Storefront Demo")
+            ),
+            h("div", { style: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" } },
+              h("span", { className: "mono", style: { fontSize: "12px", color: "var(--text-3)" } },
+                "Settlement: 100% Solana USDC"
+              ),
+              isHostedInSolify && h("a", { href: "/", className: "tag" }, "← Back to Solify")
+            )
+          )
+        ),
+
+        h("main", null,
+          // Live Configuration Panel
+          h("div", { className: "panel" },
+            h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" } },
+              h("div", null,
+                h("strong", { style: { fontSize: "14px" } }, "Solify Merchant Credentials"),
+                h("div", { style: { fontSize: "12px", color: "var(--text-3)", marginTop: "2px" } },
+                  "Paste your own publishable API key & 1-Link URL from Solify Merchant Console, or test immediately with the pre-filled demo store."
+                )
+              ),
+              h("span", { className: "tag mono" }, `Webhook: ${webhookEndpointUrl}`)
+            ),
+            h("div", { className: "config-grid" },
+              h("div", null,
+                h("label", null, "Solify Publishable API Key (pk_solify_...)"),
+                h("input", {
+                  className: "mono",
+                  value: apiKey,
+                  onChange: (e) => setApiKey(e.target.value),
+                })
+              ),
+              h("div", null,
+                h("label", null, "Reusable 1-Link Payment URL (/pay/lnk_...)"),
+                h("input", {
+                  className: "mono",
+                  value: payLinkUrl,
+                  onChange: (e) => setPayLinkUrl(e.target.value),
+                })
+              ),
+              h("div", null,
+                h("label", null, "Default Source Chain ID (1 = Ethereum, 101 = Solana, 8453 = Base)"),
+                h("input", {
+                  className: "mono",
+                  type: "number",
+                  value: defaultChainId,
+                  onChange: (e) => setDefaultChainId(e.target.value),
+                })
+              )
+            )
+          ),
+
+          // 3 Integration Modes Side-by-Side
+          h("div", { className: "products-grid" },
+            // Card 1: React SDK (window.Solify.openCheckout)
+            h("div", { className: "card" },
+              h("div", null,
+                h("span", { className: "tag green" }, "1. React SDK (API Key)"),
+                h("h3", { style: { margin: "12px 0 6px", fontSize: "16px" } }, "Pro Cloud API Tier"),
+                h("p", { style: { margin: 0, fontSize: "13px", color: "var(--text-2)" } },
+                  "Opens the Solify modal via window.Solify.openCheckout() with live onSuccess, onSettled, and onExpired callbacks."
+                )
+              ),
+              h("div", null,
+                h("div", { className: "price", style: { marginBottom: "12px" } },
+                  "$49.00 ", h("span", { style: { fontSize: "12px", color: "var(--text-3)", fontWeight: 500 } }, "USD")
+                ),
+                h("button", {
+                  className: "btn primary",
+                  onClick: () => handleReactCheckout({ name: "Pro Cloud API Tier", price: 49 }),
+                }, "Pay with React SDK (Any Crypto)")
+              )
+            ),
+
+            // Card 2: Zero-Code HTML Drop-In Button (Stock-Tracked Product)
+            h("div", { className: "card" },
+              h("div", null,
+                h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+                  h("span", { className: "tag" }, "2. HTML 1-Line + Live Stock"),
+                  demoStock && h("span", {
+                    className: demoStock.inStock ? "tag green mono" : "tag mono",
+                    style: demoStock.inStock ? {} : { color: "var(--danger)", borderColor: "rgba(248,113,113,0.4)" },
+                  }, demoStock.stock === null
+                    ? "Unlimited"
+                    : demoStock.inStock
+                      ? `${demoStock.availableStock} / ${demoStock.stock} left`
+                      : "Sold Out"
+                  )
+                ),
+                h("h3", { style: { margin: "12px 0 6px", fontSize: "16px" } }, "Developer Hardware Key"),
+                h("p", { style: { margin: 0, fontSize: "13px", color: "var(--text-2)" } },
+                  "Zero JavaScript required — uses data-solify-product to auto-fill price & soft-reserve stock for 15 minutes."
+                )
+              ),
+              h("div", null,
+                h("div", { className: "price", style: { marginBottom: "12px" } },
+                  "$45.00 ", h("span", { style: { fontSize: "12px", color: "var(--text-3)", fontWeight: 500 } }, "USD")
+                ),
+                h("button", {
+                  type: "button",
+                  className: "btn primary",
+                  "data-solify-key": apiKey.trim(),
+                  "data-solify-product": "prod_solify_demo_hwkey",
+                  "data-quantity": "1",
+                  "data-chain": String(defaultChainId || 1),
+                  "data-expires": "15",
+                }, "Pay with HTML Button")
+              )
+            ),
+
+            // Card 3: Reusable 1-Link Payment URL (/pay/lnk_...)
+            h("div", { className: "card" },
+              h("div", null,
+                h("span", { className: "tag" }, "3. Reusable 1-Link URL"),
+                h("h3", { style: { margin: "12px 0 6px", fontSize: "16px" } }, "Lifetime License (1-Link)"),
+                h("p", { style: { margin: 0, fontSize: "13px", color: "var(--text-2)" } },
+                  "Redirects each customer to their own unique 15-minute session URL (/pay/lnk_.../cs_...) automatically."
+                )
+              ),
+              h("div", null,
+                h("div", { className: "price", style: { marginBottom: "12px" } },
+                  "$25.00 ", h("span", { style: { fontSize: "12px", color: "var(--text-3)", fontWeight: 500 } }, "USD")
+                ),
+                h("a", {
+                  href: payLinkUrl.trim() || `${solifyOrigin}/pay/lnk_solify_demo`,
+                  target: "_blank",
+                  rel: "noreferrer",
+                  className: "btn",
+                }, "Open 1-Link Hosted Checkout ↗")
+              )
+            )
+          ),
+
+          // Live SDK Callback Log + Verified Webhook Receiver Log
+          h("div", { className: "log-grid" },
+            h("div", { className: "panel", style: { marginBottom: 0 } },
+              h("strong", { style: { fontSize: "13.5px" } }, "Browser SDK Callback Log (embed.js)"),
+              h("div", { className: "log-list", style: { marginTop: "10px" } },
+                sdkLogs.length === 0
+                  ? h("div", { style: { fontSize: "12px", color: "var(--text-3)" } },
+                      "Click \"Pay with React SDK\" above to see live callbacks (onSuccess, onSettled, onExpired, onClose)."
+                    )
+                  : sdkLogs.map((l) =>
+                      h("div", { key: l.id, className: "log-item mono" },
+                        h("div", { style: { color: "var(--accent)", fontWeight: 600 } }, `${l.time} · ${l.type}`),
+                        h("div", { style: { color: "var(--text-2)", marginTop: "2px", wordBreak: "break-all" } }, l.detail)
+                      )
+                    )
+              )
+            ),
+
+            h("div", { className: "panel", style: { marginBottom: 0 } },
+              h("strong", { style: { fontSize: "13.5px" } }, "Incoming Server Webhooks (HMAC Verified)"),
+              h("div", { className: "log-list", style: { marginTop: "10px" } },
+                webhooks.length === 0
+                  ? h("div", { style: { fontSize: "12px", color: "var(--text-3)" } },
+                      `Set Webhook URL to ${webhookEndpointUrl} in Solify Merchant Console and click "Send Test Event".`
+                    )
+                  : webhooks.map((w) =>
+                      h("div", { key: w.id, className: "log-item mono" },
+                        h("div", { style: { display: "flex", justifyContent: "space-between" } },
+                          h("span", { style: { color: "var(--accent)", fontWeight: 600 } }, w.event),
+                          h("span", { style: { color: w.verified ? "var(--accent)" : "var(--danger)" } },
+                            w.verified ? "HMAC OK" : "HMAC MISMATCH"
+                          )
+                        ),
+                        h("div", { style: { color: "var(--text-2)", marginTop: "2px" } },
+                          `session=${w.sessionId || "-"} · $${w.amountUsd ?? "?"} · ${new Date(w.receivedAt).toLocaleTimeString()}`
+                        )
+                      )
+                    )
+              )
+            )
+          )
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(h(SampleMerchantApp));
+  </script>
+</body>
+</html>

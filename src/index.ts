@@ -1,4 +1,5 @@
 import cors from "cors";
+import crypto from "node:crypto";
 import express, { type Request, type Response } from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,10 +13,18 @@ import { WebhookAndSettlementService } from "./services/webhooks.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "../public");
+const demoDir = path.resolve(__dirname, "../demo");
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: "2mb" }));
+app.use(
+  express.json({
+    limit: "2mb",
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString("utf8");
+    },
+  })
+);
 
 const db = new SolifyStoreDB();
 const solify = new SolifyPaymentService();
@@ -753,6 +762,72 @@ app.get("/api/v1/payment-links/:linkId", (req: Request, res: Response) => {
     sessionUrl: `${config.publicBaseUrl}/pay/${link.id}/${session.id}`,
     session,
   });
+});
+
+// --- Built-in Real Merchant Storefront Demo (/demo) + Live HMAC Webhook Receiver ---
+const demoReceivedWebhooks: Array<{
+  id: string;
+  event: string;
+  verified: boolean;
+  sessionId: string | null;
+  status: string | null;
+  amountUsd: number | null;
+  receivedAt: string;
+}> = [];
+
+function verifyDemoWebhookSignature(rawBody: string, sigHeader: string): boolean {
+  if (!sigHeader) return false;
+  const parts = Object.fromEntries(
+    sigHeader.split(",").map((p) => {
+      const idx = p.indexOf("=");
+      return idx > 0 ? [p.slice(0, idx).trim(), p.slice(idx + 1).trim()] : [p.trim(), ""];
+    })
+  );
+  if (!parts.t || !parts.v1) return false;
+  // Verify against any registered merchant secret key (supports both demo store and custom stores)
+  const keys = [
+    process.env.SOLIFY_SECRET_KEY || "sk_solify_demo_hackathon_2026",
+    ...db.listMerchantsPublic().map((m) => db.findMerchantById(m.id)?.secretKey).filter((k): k is string => Boolean(k)),
+  ];
+  const provided = Buffer.from(parts.v1);
+  for (const secretKey of new Set(keys)) {
+    const expected = Buffer.from(
+      crypto.createHmac("sha256", secretKey).update(`${parts.t}.${rawBody}`).digest("hex")
+    );
+    if (provided.length === expected.length && crypto.timingSafeEqual(provided, expected)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+app.post("/demo/webhooks/solify", (req: Request, res: Response) => {
+  const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : JSON.stringify(req.body || {});
+  const sigHeader = String(req.header("x-solify-signature") || "");
+  const eventHeader = String(req.header("x-solify-event") || "unknown");
+  const verified = verifyDemoWebhookSignature(rawBody, sigHeader);
+  const parsed = req.body && typeof req.body === "object" ? req.body : {};
+
+  const entry = {
+    id: parsed?.id || `wh_${Date.now()}`,
+    event: parsed?.event || eventHeader,
+    verified,
+    sessionId: parsed?.data?.session?.id || null,
+    status: parsed?.data?.session?.status || null,
+    amountUsd: parsed?.data?.session?.amountUsd ?? null,
+    receivedAt: new Date().toISOString(),
+  };
+  demoReceivedWebhooks.unshift(entry);
+  if (demoReceivedWebhooks.length > 30) demoReceivedWebhooks.pop();
+  return res.json({ received: true, verified });
+});
+
+app.get("/demo/api/webhooks-log", (_req: Request, res: Response) => {
+  return res.json({ webhooks: demoReceivedWebhooks });
+});
+
+app.get(["/demo", "/demo/"], (_req: Request, res: Response) => {
+  return res.sendFile(path.join(demoDir, "index.html"));
 });
 
 // --- Static Frontend & Drop-in Embed ---

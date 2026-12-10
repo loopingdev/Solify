@@ -28,7 +28,6 @@
 
       <nav class="nav" aria-label="Primary">
         <button type="button" class="nav-btn active" data-tab="home">Overview</button>
-        <button type="button" class="nav-btn" data-tab="checkout">Demo Checkout</button>
         <button type="button" class="nav-btn" data-tab="merchant">Merchant Console</button>
         <button type="button" class="nav-btn" data-tab="embed">Docs</button>
       </nav>
@@ -70,8 +69,8 @@
             <button type="button" class="btn primary" id="heroLaunchMerchantBtn" style="height:42px;padding:0 18px;">
               Create Merchant Store
             </button>
-            <a href="/pay/lnk_solify_demo" class="btn" style="height:42px;padding:0 18px;text-decoration:none;">
-              Open 1-Link Checkout Demo ↗
+            <a href="/demo" target="_blank" rel="noopener noreferrer" class="btn" style="height:42px;padding:0 18px;text-decoration:none;">
+              Launch Real Store Demo ↗
             </a>
           </div>
         </div>
@@ -969,33 +968,50 @@
 
         <div class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">Live Storefront Preview</h2>
-            <span class="tag">Powered by /embed.js</span>
+            <h2 class="panel-title">Real Merchant Storefront Demo</h2>
+            <span class="tag green">demo/ · Full Integration</span>
           </div>
-          <p style="margin:0 0 16px;color:var(--text-2);font-size:13px;">
-            Click the button below to test the real embedded modal overlay exactly as a customer sees it on a merchant's
-            store (using <code class="mono">data-solify-product</code> with live stock reservation).
+          <p style="margin:0 0 14px;color:var(--text-2);font-size:13px;">
+            Experience Solify inside a complete merchant storefront (<code class="mono">Acme Dev Store</code>) with
+            real React SDK callbacks, stock-tracked HTML buttons, reusable 1-Link URLs, and a live HMAC-SHA256 webhook
+            receiver.
           </p>
 
-          <div style="border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:20px;">
-            <div class="row-between" style="margin-bottom:10px;">
-              <span class="tag">Merchant Storefront</span>
-              <span class="mono" style="font-size:11px;color:var(--text-3);">SKU: SOLIFY-HW-001</span>
+          <div style="border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:18px;">
+            <div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;gap:6px;">
+              <span class="tag green">Acme Dev Store (/demo)</span>
+              <span class="mono" style="font-size:11px;color:var(--text-3);">Webhook: /demo/webhooks/solify</span>
             </div>
-            <h3 style="margin:0 0 6px;font-size:16px;font-weight:600;">Developer Hardware Key &amp; Pro Bundle</h3>
-            <p style="margin:0 0 18px;font-size:13px;color:var(--text-2);">
-              Merchant receives 45.00 USDC on Solana. Customer can pay with ETH, KAIA, SOL, or any CoinGecko-indexed
-              token across 50+ chains.
-            </p>
-            <div class="row-between" style="border-top:1px solid var(--border);padding-top:14px;">
-              <div>
-                <div style="font-size:11px;color:var(--text-3);">Total</div>
-                <div class="num" style="font-size:20px;font-weight:700;">$45.00 <span
-                    style="font-size:12px;color:var(--text-2);font-weight:500;">USD</span></div>
+            <h3 style="margin:0 0 8px;font-size:15.5px;font-weight:600;">What You Can Test Live</h3>
+            <div class="timeline" style="margin-bottom:16px;">
+              <div class="timeline-step">
+                <div>
+                  <div class="step-title">1. React SDK (<code class="mono">window.Solify.openCheckout</code>)</div>
+                  <div class="step-desc">Inspect live <code class="mono">onSuccess</code>, <code class="mono">onSettled</code>, and <code class="mono">onExpired</code> callbacks in real time.</div>
+                </div>
               </div>
-              <button type="button" class="btn primary" data-solify-key="pk_solify_demo_hackathon_2026"
+              <div class="timeline-step">
+                <div>
+                  <div class="step-title">2. HTML 1-Line + Live Stock (<code class="mono">data-solify-product</code>)</div>
+                  <div class="step-desc">Auto-fills price and reserves stock for 15 minutes — releases automatically if expired.</div>
+                </div>
+              </div>
+              <div class="timeline-step">
+                <div>
+                  <div class="step-title">3. 1-Link URL &amp; Live HMAC Webhook Receiver</div>
+                  <div class="step-desc">Verifies <code class="mono">X-Solify-Signature</code> on incoming events (or run standalone via <code class="mono">node demo/server.mjs</code>).</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row" style="gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px;">
+              <a href="/demo" target="_blank" rel="noopener noreferrer" class="btn primary"
+                style="flex:1;min-width:180px;text-decoration:none;">
+                Open Real Store Demo ↗
+              </a>
+              <button type="button" class="btn" data-solify-key="pk_solify_demo_hackathon_2026"
                 data-solify-product="prod_solify_demo_hwkey" data-quantity="1" data-order-id="DEMO-KB-01">
-                Pay with Any Crypto
+                Quick Modal Test
               </button>
             </div>
           </div>
