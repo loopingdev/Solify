@@ -118,11 +118,19 @@
       '<div style="width:26px;height:26px;border-radius:999px;border:2.5px solid #27272a;border-top-color:#00E599;animation:solifySpin 0.7s linear infinite;"></div><div>Opening Solify Checkout...</div><style>@keyframes solifySpin{to{transform:rotate(360deg)}}</style>';
 
     let revealed = false;
+    let pendingHeight = null;
     let fallbackTimer = null;
+    const applyModalHeight = (h) => {
+      if (Number(h) > 200) {
+        const maxPx = Math.floor(window.innerHeight * 0.92);
+        modal.style.height = `${Math.min(Math.ceil(h), maxPx)}px`;
+      }
+    };
     const revealCheckout = () => {
       if (revealed) return;
       revealed = true;
       if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (pendingHeight) applyModalHeight(pendingHeight);
       iframe.style.opacity = "1";
       loader.remove();
     };
@@ -141,8 +149,8 @@
         return;
       }
       if (event.data?.type === "solify:resize" && Number(event.data.height) > 200) {
-        const maxPx = Math.floor(window.innerHeight * 0.92);
-        modal.style.height = `${Math.min(Math.ceil(event.data.height), maxPx)}px`;
+        pendingHeight = event.data.height;
+        if (revealed) applyModalHeight(pendingHeight);
         return;
       }
       if (event.data?.type === "solify:payment_submitted") {
