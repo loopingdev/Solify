@@ -68,7 +68,7 @@
     }
     .config-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
       gap: 12px;
       margin-top: 12px;
     }
@@ -80,13 +80,13 @@
       border-radius: 8px;
       padding: 9px 11px;
       color: var(--text);
-      font-size: 12.5px;
+      font-size: 16px;
       outline: none;
     }
     input:focus { border-color: var(--accent); }
     .products-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
       gap: 16px;
       margin-bottom: 20px;
     }

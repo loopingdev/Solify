@@ -102,14 +102,17 @@
     if (existing) existing.remove();
 
     // Open modal shell immediately on click (0ms delay) with a sleek loader while session initializes
+    const isMobile = window.innerWidth <= 640;
     const overlay = document.createElement("div");
     overlay.id = "solify-embed-overlay";
-    overlay.style.cssText =
-      "position:fixed;inset:0;z-index:999999;background:rgba(4,4,6,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
+    overlay.style.cssText = isMobile
+      ? "position:fixed;inset:0;z-index:999999;background:rgba(4,4,6,0.82);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;padding:0;"
+      : "position:fixed;inset:0;z-index:999999;background:rgba(4,4,6,0.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
 
     const modal = document.createElement("div");
-    modal.style.cssText =
-      "position:relative;width:100%;max-width:1060px;height:min(92vh,760px);max-height:92vh;background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);transition:height 0.16s ease;";
+    modal.style.cssText = isMobile
+      ? "position:relative;width:100%;max-width:100%;height:92dvh;max-height:92dvh;background:#09090b;border:1px solid #27272a;border-bottom:0;border-radius:16px 16px 0 0;overflow:hidden;box-shadow:0 -12px 48px rgba(0,0,0,0.75);"
+      : "position:relative;width:100%;max-width:1060px;height:min(92vh,760px);max-height:92vh;background:#09090b;border:1px solid #27272a;border-radius:14px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,0.75);transition:height 0.16s ease;";
 
     const loader = document.createElement("div");
     loader.style.cssText =
@@ -121,6 +124,7 @@
     let pendingHeight = null;
     let fallbackTimer = null;
     const applyModalHeight = (h) => {
+      if (isMobile) return;
       if (Number(h) > 200) {
         const maxPx = Math.floor(window.innerHeight * 0.92);
         modal.style.height = `${Math.min(Math.ceil(h), maxPx)}px`;
@@ -196,9 +200,10 @@
       ? `${baseUrl}/checkout/${encodeURIComponent(data.sessionId)}`
       : data.checkoutUrl;
     iframe.src = `${safeCheckoutUrl}?${query.toString()}`;
-    iframe.setAttribute("scrolling", "no");
-    iframe.style.cssText =
-      "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;opacity:0;transition:opacity 0.18s ease;";
+    iframe.setAttribute("scrolling", isMobile ? "yes" : "no");
+    iframe.style.cssText = isMobile
+      ? "width:100%;height:100%;border:0;display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#09090b;opacity:0;transition:opacity 0.18s ease;"
+      : "width:100%;height:100%;border:0;display:block;overflow:hidden;background:#09090b;opacity:0;transition:opacity 0.18s ease;";
     iframe.onload = () => {
       // Wait for solify:ready (after session, chains, tokens & initial quote load); 8s safety fallback
       fallbackTimer = setTimeout(revealCheckout, 8000);
