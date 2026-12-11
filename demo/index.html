@@ -23,13 +23,19 @@
       --surface: #111114;
       --surface-2: #18181c;
       --border: #27272a;
+      --border-strong: rgba(255, 255, 255, 0.12);
       --text: #fafafa;
       --text-2: #a1a1aa;
       --text-3: #71717a;
       --accent: #00E599;
       --danger: #f87171;
+      --be-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     }
     * { box-sizing: border-box; }
+    html, body {
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
     body {
       margin: 0;
       font-family: "Inter", system-ui, sans-serif;
@@ -40,11 +46,11 @@
     .mono { font-family: "JetBrains Mono", monospace; }
     header {
       border-bottom: 1px solid var(--border);
-      background: rgba(9, 9, 11, 0.9);
+      background: rgba(9, 9, 11, 0.88);
       position: sticky;
       top: 0;
       z-index: 20;
-      backdrop-filter: blur(8px);
+      backdrop-filter: blur(12px);
     }
     .header-inner {
       max-width: 1180px;
@@ -57,15 +63,31 @@
       flex-wrap: wrap;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
-    .brand-dot { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #04150e; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
-    main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; }
-    .panel {
-      background: var(--surface);
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #04150e;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      box-shadow: 0 2px 12px rgba(0, 229, 153, 0.25);
+    }
+    main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 56px; }
+    .panel,
+    .card {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 38%), var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 20px;
-      margin-bottom: 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 28px rgba(0, 0, 0, 0.28);
+      transition: border-color 0.25s var(--be-ease-out), box-shadow 0.25s var(--be-ease-out), transform 0.25s var(--be-ease-out);
     }
+    .panel { margin-bottom: 20px; }
+    .panel:hover,
+    .card:hover { border-color: var(--border-strong); }
     .config-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
@@ -82,8 +104,12 @@
       color: var(--text);
       font-size: 16px;
       outline: none;
+      transition: border-color 0.18s var(--be-ease-out), box-shadow 0.18s var(--be-ease-out);
     }
-    input:focus { border-color: var(--accent); }
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(0, 229, 153, 0.14);
+    }
     .products-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
@@ -91,19 +117,31 @@
       margin-bottom: 20px;
     }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
+      position: relative;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 16px;
+      --mx: 50%;
+      --my: 50%;
     }
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(360px circle at var(--mx) var(--my), rgba(0, 229, 153, 0.09), rgba(255, 255, 255, 0.03) 35%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s var(--be-ease-out);
+      pointer-events: none;
+    }
+    .card:hover::before { opacity: 1; }
+    .card > * { position: relative; z-index: 1; }
     .tag {
       display: inline-flex;
       align-items: center;
-      padding: 3px 8px;
+      gap: 6px;
+      padding: 3px 9px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 500;
@@ -111,7 +149,9 @@
       color: var(--text-2);
       background: var(--surface-2);
       text-decoration: none;
+      transition: border-color 0.18s ease, color 0.18s ease;
     }
+    a.tag:hover { border-color: var(--accent); color: var(--text); }
     .tag.green {
       color: var(--accent);
       border-color: rgba(0, 229, 153, 0.35);
@@ -119,11 +159,13 @@
     }
     .price { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
     .btn {
+      position: relative;
+      overflow: hidden;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      height: 40px;
+      height: 42px;
       padding: 0 16px;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -134,12 +176,31 @@
       cursor: pointer;
       text-decoration: none;
       width: 100%;
+      transition: transform 0.18s var(--be-ease-out), border-color 0.18s var(--be-ease-out), box-shadow 0.22s var(--be-ease-out), filter 0.18s ease;
     }
     .btn:hover { border-color: #3f3f46; }
-    .btn.primary { background: var(--accent); color: #04150e; border-color: var(--accent); }
-    .btn.primary:hover { filter: brightness(1.06); }
+    .btn:active { transform: scale(0.972); }
+    .btn.primary {
+      background: var(--accent);
+      color: #04150e;
+      border-color: var(--accent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 12px rgba(0, 229, 153, 0.16);
+    }
+    .btn.primary:hover {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 22px rgba(0, 229, 153, 0.26);
+      transform: translateY(-1px);
+    }
+    .btn.primary::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+      transform: translateX(-130%);
+      transition: transform 0.65s var(--be-ease-out);
+      pointer-events: none;
+    }
+    .btn.primary:hover::after { transform: translateX(130%); }
     .log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 820px) { .log-grid { grid-template-columns: 1fr; } }
     .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
     .log-item {
       padding: 10px 12px;
@@ -147,6 +208,35 @@
       border: 1px solid var(--border);
       background: var(--bg);
       font-size: 12px;
+    }
+    .demo-footer {
+      border-top: 1px solid var(--border);
+      padding: 18px 24px calc(20px + env(safe-area-inset-bottom));
+      background: rgba(9, 9, 11, 0.72);
+    }
+    .demo-footer-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+    @media (max-width: 820px) {
+      .log-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .header-inner { padding: 12px 14px; }
+      main { padding: 18px 14px 40px; }
+      .panel, .card { padding: 16px; }
+      .demo-footer { padding: 16px 14px calc(18px + env(safe-area-inset-bottom)); }
+      .demo-footer-inner { flex-direction: column; align-items: flex-start; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card, .btn, .panel { transition: none !important; transform: none !important; }
     }
   </style>
 </head>
@@ -241,6 +331,24 @@
         });
       };
 
+      // Subtle beUI 3D tilt & spotlight glare on product cards
+      const tiltHandlers = {
+        onMouseMove: (e) => {
+          const el = e.currentTarget;
+          const r = el.getBoundingClientRect();
+          const px = (e.clientX - r.left) / r.width;
+          const py = (e.clientY - r.top) / r.height;
+          el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+          el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+          const rx = (0.5 - py) * 4;
+          const ry = (px - 0.5) * 4;
+          el.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+        },
+        onMouseLeave: (e) => {
+          e.currentTarget.style.transform = "";
+        },
+      };
+
       return h("div", null,
         // Header
         h("header", null,
@@ -303,7 +411,7 @@
           // 3 Integration Modes Side-by-Side
           h("div", { className: "products-grid" },
             // Card 1: React SDK (window.Solify.openCheckout)
-            h("div", { className: "card" },
+            h("div", { className: "card", ...tiltHandlers },
               h("div", null,
                 h("span", { className: "tag green" }, "1. React SDK (API Key)"),
                 h("h3", { style: { margin: "12px 0 6px", fontSize: "16px" } }, "Pro Cloud API Tier"),
@@ -323,7 +431,7 @@
             ),
 
             // Card 2: Zero-Code HTML Drop-In Button (Stock-Tracked Product)
-            h("div", { className: "card" },
+            h("div", { className: "card", ...tiltHandlers },
               h("div", null,
                 h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
                   h("span", { className: "tag" }, "2. HTML 1-Line + Live Stock"),
@@ -359,7 +467,7 @@
             ),
 
             // Card 3: Reusable 1-Link Payment URL (/pay/lnk_...)
-            h("div", { className: "card" },
+            h("div", { className: "card", ...tiltHandlers },
               h("div", null,
                 h("span", { className: "tag" }, "3. Reusable 1-Link URL"),
                 h("h3", { style: { margin: "12px 0 6px", fontSize: "16px" } }, "Lifetime License (1-Link)"),
@@ -420,6 +528,31 @@
                       )
                     )
               )
+            )
+          )
+        ),
+
+        // Matching Solify + CoinGecko Attribution Footer
+        h("footer", { className: "demo-footer" },
+          h("div", { className: "demo-footer-inner" },
+            h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+              h("strong", { style: { color: "var(--text)" } }, "Acme Dev Store"),
+              h("span", null, "· Powered by Solify (Solana USDC Checkout)")
+            ),
+            h("a", {
+              className: "tag",
+              href: "https://www.coingecko.com/en/api?utm_source=solify&utm_medium=referral",
+              target: "_blank",
+              rel: "noopener noreferrer",
+            },
+              isHostedInSolify && h("img", {
+                src: "/coingecko-logo.png",
+                alt: "CoinGecko",
+                width: 15,
+                height: 15,
+                style: { display: "block", borderRadius: "999px" },
+              }),
+              h("span", null, "Data provided by CoinGecko API")
             )
           )
         )
