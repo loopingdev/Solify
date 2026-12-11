@@ -1300,3 +1300,300 @@ body.embed-mode .lt-table {
   color: var(--bg);
   border-color: var(--text);
 }
+
+/* ============================================================================
+   beUI Motion & Component System (ported from https://beui.dev/r/theme.json)
+   Components: theme, tabs, tilt-card, button-base, expanding-arrow-button,
+   notification-stack, pagination, alert, dropdown-menu / combobox
+   ============================================================================ */
+:root {
+  --be-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --be-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --be-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --be-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --be-border-strong: rgba(255, 255, 255, 0.12);
+  --be-glass-bg: rgba(17, 17, 20, 0.72);
+  --be-glass-border: rgba(255, 255, 255, 0.08);
+  --be-neon: #00E599;
+}
+
+/* Glass elevation & subtle top specular hairline on surfaces */
+.panel,
+.flow-diagram,
+.benefit-card,
+.kpi-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 38%), var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 28px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.25s var(--be-ease-out), box-shadow 0.25s var(--be-ease-out), transform 0.25s var(--be-ease-out);
+}
+.panel:hover {
+  border-color: var(--be-border-strong);
+}
+
+/* beUI Button Base: spring press scale + micro-feedback */
+.btn,
+.filter-pill,
+.token-pill,
+.pay-method-btn {
+  transition: transform 0.18s var(--be-ease-out), background 0.18s var(--be-ease-out), border-color 0.18s var(--be-ease-out), color 0.18s var(--be-ease-out), box-shadow 0.22s var(--be-ease-out);
+  will-change: transform;
+}
+.btn:active:not(:disabled),
+.filter-pill:active,
+.token-pill:active {
+  transform: scale(0.968);
+}
+.btn.primary {
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 12px rgba(0, 229, 153, 0.16);
+}
+.btn.primary:hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 22px rgba(0, 229, 153, 0.26);
+  transform: translateY(-1px);
+}
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  transform: translateX(-130%);
+  transition: transform 0.65s var(--be-ease-out);
+  pointer-events: none;
+}
+.btn.primary:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+/* beUI Expanding Arrow CTA Button */
+.be-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.be-cta-arrow .be-arrow-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(4, 21, 14, 0.16);
+  transition: width 0.28s var(--be-ease-out), transform 0.28s var(--be-ease-out), background 0.2s ease;
+  font-size: 13px;
+  line-height: 1;
+}
+.be-cta-arrow:hover .be-arrow-pill {
+  width: 30px;
+  background: rgba(4, 21, 14, 0.24);
+  transform: translateX(2px);
+}
+
+/* beUI Spring-Gliding Pill Indicator for Tabs (.nav, .subnav, .code-tabs, .pay-method-tabs) */
+.be-tabs-host {
+  position: relative;
+}
+.be-tabs-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: transform 0.34s var(--be-ease-out), width 0.34s var(--be-ease-out), height 0.34s var(--be-ease-out), opacity 0.18s ease;
+}
+.be-tabs-host > button {
+  position: relative;
+  z-index: 1;
+}
+.be-tabs-host.nav .nav-btn.active,
+.be-tabs-host.pay-method-tabs .pay-method-btn.active {
+  background: transparent;
+}
+.be-tabs-host.subnav .be-tabs-indicator {
+  background: rgba(0, 229, 153, 0.11);
+  border-color: rgba(0, 229, 153, 0.32);
+  border-radius: 8px;
+}
+.be-tabs-host.subnav .subnav-btn.active {
+  background: transparent;
+  border-color: transparent;
+}
+.be-tabs-host.code-tabs .be-tabs-indicator {
+  background: rgba(0, 229, 153, 0.12);
+  border-color: rgba(0, 229, 153, 0.36);
+  border-radius: 7px;
+}
+.be-tabs-host.code-tabs .btn.primary {
+  background: transparent;
+  color: var(--accent);
+  border-color: transparent;
+  box-shadow: none;
+}
+.be-tabs-host.code-tabs .btn.primary::after {
+  display: none;
+}
+
+/* beUI Tilt Card with Cursor-Tracked Spotlight Glare */
+.be-tilt-card {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  --mx: 50%;
+  --my: 50%;
+}
+.be-tilt-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    360px circle at var(--mx) var(--my),
+    rgba(0, 229, 153, 0.09),
+    rgba(255, 255, 255, 0.03) 35%,
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.3s var(--be-ease-out);
+  pointer-events: none;
+  z-index: 0;
+}
+.be-tilt-card:hover::before {
+  opacity: 1;
+}
+.be-tilt-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* beUI Animated Modals, Dropdowns & Alerts */
+@keyframes bePopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+@keyframes beDropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.modal-backdrop:not(.hidden) .modal-card,
+.modal-backdrop:not(.hidden) .pay-modal-card {
+  animation: bePopIn 0.28s var(--be-ease-out) both;
+  backdrop-filter: blur(14px);
+}
+.dropdown-menu:not(.hidden),
+.wallet-dropdown:not(.hidden) {
+  animation: beDropIn 0.22s var(--be-ease-out) both;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.alert:not(.hidden) {
+  animation: beDropIn 0.24s var(--be-ease-out) both;
+}
+
+/* beUI Gliding Active Page Pill on Pagination Bars */
+#ltPageNum,
+#ordersPageNum,
+#whPageNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 24px;
+  padding: 0 8px !important;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--be-glass-border);
+  font-size: 11px;
+}
+
+/* beUI Stateful Button Blur-Swap Feedback */
+@keyframes beBlurSwap {
+  0% { opacity: 0.45; filter: blur(3px); transform: scale(0.96); }
+  100% { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+.be-state-flash {
+  animation: beBlurSwap 0.26s var(--be-ease-out) both;
+}
+
+/* beUI Animated Notification Stack (bottom-right floating toasts) */
+.be-toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 340px;
+  pointer-events: none;
+}
+.be-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.92);
+  border: 1px solid var(--be-border-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  animation: bePopIn 0.3s var(--be-ease-out) both;
+  transition: opacity 0.22s ease, transform 0.22s var(--be-ease-out);
+}
+.be-toast.leaving {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+}
+.be-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--be-neon);
+  box-shadow: 0 0 10px rgba(0, 229, 153, 0.6);
+}
+.be-toast.error .be-toast-dot {
+  background: var(--danger);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+}
+.be-toast.warn .be-toast-dot {
+  background: var(--warn);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
+}
+
+/* Reduced motion support (matches beUI MotionConfig) */
+@media (prefers-reduced-motion: reduce) {
+  .be-tabs-indicator,
+  .be-tilt-card,
+  .btn,
+  .be-toast,
+  .modal-card,
+  .pay-modal-card,
+  .dropdown-menu,
+  .alert {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}

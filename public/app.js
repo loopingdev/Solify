@@ -274,6 +274,9 @@ function switchTab(tabName, opts = {}) {
     const tabLabel = state.docsSnippetTab === "html" ? "" : ` · ${state.docsSnippetTab.toUpperCase()}`;
     syncUrlSlug(slug, `Docs${tabLabel} — Solify`, { ...opts, force: true });
   }
+  if (typeof syncAllBeTabIndicators === "function") {
+    requestAnimationFrame(syncAllBeTabIndicators);
+  }
 }
 
 function renderChainAvatar(chain) {
@@ -1393,6 +1396,9 @@ function switchMerchantSubTab(subName, opts = {}) {
     const subLabel = subName === "overview" ? "" : ` · ${subName.replace(/^./, (c) => c.toUpperCase())}`;
     syncUrlSlug(slug, `Merchant Console${subLabel} — Solify`, { ...opts, force: true });
   }
+  if (typeof syncAllBeTabIndicators === "function") {
+    requestAnimationFrame(syncAllBeTabIndicators);
+  }
 }
 
 function renderOrdersTable(sessions) {
@@ -2345,6 +2351,9 @@ function switchDocsSnippetTab(active, opts = {}) {
     const tabLabel = state.docsSnippetTab === "html" ? "" : ` · ${state.docsSnippetTab.toUpperCase()}`;
     syncUrlSlug(slug, `Docs${tabLabel} — Solify`, { ...opts, force: true });
   }
+  if (typeof syncAllBeTabIndicators === "function") {
+    requestAnimationFrame(syncAllBeTabIndicators);
+  }
 }
 
 document.querySelectorAll("[data-snippet-tab]").forEach((btn) => {
@@ -2369,9 +2378,91 @@ document.querySelectorAll("[data-copy-target]").forEach((btn) => {
     await navigator.clipboard.writeText(target.textContent);
     const orig = btn.textContent;
     btn.textContent = "Copied";
+    btn.classList.remove("be-state-flash");
+    void btn.offsetWidth;
+    btn.classList.add("be-state-flash");
+    beToast("Copied to clipboard");
     setTimeout(() => (btn.textContent = orig), 1400);
   });
 });
+
+// --- beUI Interactive Motion Primitives (beui.dev) ---
+function beToast(message, variant = "ok") {
+  const stack = $("beToastStack");
+  if (!stack || !message) return;
+  const item = document.createElement("div");
+  item.className = `be-toast ${variant}`;
+  item.innerHTML = `<span class="be-toast-dot"></span><span>${escapeHtml(message)}</span>`;
+  stack.appendChild(item);
+  while (stack.children.length > 4) {
+    stack.firstElementChild?.remove();
+  }
+  setTimeout(() => {
+    item.classList.add("leaving");
+    setTimeout(() => item.remove(), 220);
+  }, 2400);
+}
+
+const beTabSyncers = [];
+function syncAllBeTabIndicators() {
+  for (const fn of beTabSyncers) fn();
+}
+
+function attachBeTabIndicator(container, activeSelector) {
+  if (!container) return;
+  container.classList.add("be-tabs-host");
+  const pill = document.createElement("span");
+  pill.className = "be-tabs-indicator";
+  pill.setAttribute("aria-hidden", "true");
+  container.prepend(pill);
+
+  const update = () => {
+    const active = container.querySelector(activeSelector);
+    if (!active || container.offsetParent === null) {
+      pill.style.opacity = "0";
+      return;
+    }
+    pill.style.width = `${active.offsetWidth}px`;
+    pill.style.height = `${active.offsetHeight}px`;
+    pill.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+    pill.style.opacity = "1";
+  };
+
+  beTabSyncers.push(update);
+  container.addEventListener("click", () => requestAnimationFrame(update));
+  requestAnimationFrame(update);
+}
+
+function initBeUiComponents() {
+  // 1. Spring-gliding tab indicators across all 4 tab bars
+  attachBeTabIndicator(document.querySelector(".nav"), ".nav-btn.active");
+  attachBeTabIndicator(document.querySelector(".subnav > .row"), ".subnav-btn.active");
+  attachBeTabIndicator(document.querySelector(".code-tabs"), "[data-snippet-tab].primary");
+  attachBeTabIndicator(document.querySelector(".pay-method-tabs"), ".pay-method-btn.active");
+  window.addEventListener("resize", () => requestAnimationFrame(syncAllBeTabIndicators));
+
+  // 2. beUI Tilt Cards with cursor-tracked spotlight glare (desktop hover only)
+  const canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (canHover && !reducedMotion) {
+    document.querySelectorAll(".be-tilt-card, .benefit-card").forEach((card) => {
+      card.classList.add("be-tilt-card");
+      card.addEventListener("mousemove", (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+        const rx = (0.5 - py) * 4.5;
+        const ry = (px - 0.5) * 4.5;
+        card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+      });
+      card.addEventListener("mouseleave", () => {
+        card.style.transform = "";
+      });
+    });
+  }
+}
 
 $("ltPrevBtn")?.addEventListener("click", () => {
   if (state.ltPage > 1) {
@@ -2409,6 +2500,7 @@ $("whNextBtn")?.addEventListener("click", () => {
 (async () => {
   const isEmbed = window.location.search.includes("embed=1");
   applyAllCodeHighlights();
+  initBeUiComponents();
   try {
     const [initRes] = await Promise.all([
       initSession(),
