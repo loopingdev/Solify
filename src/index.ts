@@ -31,6 +31,16 @@ const solify = new SolifyPaymentService();
 const walletAuth = new SolanaWalletAuth();
 const webhooks = new WebhookAndSettlementService(db, solify);
 
+function dispatchWebhook(promise: Promise<unknown>): Promise<void> {
+  // On Vercel serverless, await fast (<=1.8s) delivery before lambda exits;
+  // on persistent servers (local/VPS), run in background so retries never block checkout responses!
+  if (config.isVercel) {
+    return promise.then(() => {}).catch(() => {});
+  }
+  promise.catch(() => {});
+  return Promise.resolve();
+}
+
 // Sync Neon Postgres state before handling DB-backed routes & flush writes before serverless responses finish
 const STATELESS_API_PREFIXES = [
   "/api/v1/chains",
@@ -572,7 +582,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
     const updated = db.updateProduct(existing.id, merchant.id, parsed.data);
     if (!updated) return res.status(404).json({ error: "Product not found" });
     if (parsed.data.stock !== undefined || parsed.data.stockDelta !== undefined) {
-      await webhooks.emitProductInventoryEvents(merchant, updated).catch(() => { });
+      await dispatchWebhook(webhooks.emitProductInventoryEvents(merchant, updated));
     }
     return res.json({ product: updated });
   });
@@ -637,7 +647,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
         return res.status(400).json({ error: err?.message || "Failed to create checkout session" });
       }
 
-      await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+      await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.created", session));
       const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
       const baseUrl = getRequestBaseUrl(req);
       return res.status(201).json({
@@ -776,9 +786,9 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
 
       // Fire signed merchant webhook & push live SSE update
       if (updated) {
-        await webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => { });
+        await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.submitted", updated));
         if (status === "settled") {
-          await webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => { });
+          await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.settled", updated));
         }
       }
 
@@ -796,7 +806,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
           });
         }
         const expired = session.status === "expired" ? session : db.markSessionExpired(session.id) || session;
-        await webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => { });
+        await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.expired", expired));
         const product = expired.productId ? db.getProductWithInventory(expired.productId) : undefined;
         return res.json({
           session: expired,
@@ -848,7 +858,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
             itemDescription: link.description,
             orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
           });
-          await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+          await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.created", session));
           const baseUrl = getRequestBaseUrl(req);
           return res.json({
             paymentLink: { ...link, url: `${baseUrl}/pay/${link.id}` },
@@ -929,7 +939,7 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
               itemDescription: link.description,
               orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
             });
-            await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+            await dispatchWebhook(webhooks.emitSessionEvent("checkout.session.created", session));
             const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
             return res.redirect(302, `/pay/${encodeURIComponent(link.id)}/${encodeURIComponent(session.id)}${qs}`);
           });

@@ -186,9 +186,22 @@ export class WebhookAndSettlementService {
     maxAttempts = config.isVercel ? 1 : 3
   ): Promise<WebhookDelivery> {
     const url = merchant.webhookUrl!;
+    // On Vercel cloud, localhost/127.0.0.1 webhook URLs are unreachable — fail fast instead of stalling
+    if (config.isVercel && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url)) {
+      return this.db.recordWebhookDelivery({
+        merchantId: merchant.id,
+        sessionId,
+        event,
+        url,
+        ok: false,
+        attempts: 1,
+        durationMs: 0,
+        error: "Skipped unreachable localhost webhook URL from Vercel",
+      });
+    }
     const rawBody = JSON.stringify(payload);
     const backoffMs = [0, 4_000, 12_000];
-    const reqTimeoutMs = config.isVercel ? 5_000 : 8_000;
+    const reqTimeoutMs = config.isVercel ? 1_800 : 8_000;
     let lastStatus: number | undefined;
     let lastError: string | undefined;
     const startedAt = Date.now();
