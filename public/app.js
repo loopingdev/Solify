@@ -596,17 +596,45 @@ function renderSessionHeader() {
   }
 }
 
-async function loadChains() {
-  const res = await fetch("/api/v1/chains");
+async function cachedFetchJson(url, ttlMs) {
+  const cacheKey = `solify_cache:${url}`;
+  try {
+    const raw = sessionStorage.getItem(cacheKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.exp > Date.now() && parsed.data) {
+        return parsed.data;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const res = await fetch(url);
   const data = await res.json();
-  state.chains = data.chains || [];
+  if (res.ok) {
+    try {
+      sessionStorage.setItem(cacheKey, JSON.stringify({ exp: Date.now() + ttlMs, data }));
+    } catch {
+      // ignore quota errors
+    }
+  }
+  return data;
+}
+
+async function loadChains() {
+  // Fetch chains list AND initial chain's tokens + trending in parallel (eliminates 4.5s waterfall)
+  const [chainsData] = await Promise.all([
+    cachedFetchJson("/api/v1/chains", 10 * 60 * 1000),
+    loadChainTokensAndTrending(),
+  ]);
+  state.chains = chainsData.chains || [];
   $("chainCountBadge").textContent = `${state.chains.length} Mainnets`;
   if (!state.chains.some((c) => c.chainId === state.selectedChainId) && state.chains[0]) {
     state.selectedChainId = state.chains[0].chainId;
+    await loadChainTokensAndTrending();
   }
   renderChainDropdown("");
   updateChainTrigger();
-  await loadChainTokensAndTrending();
 }
 
 function updateChainTrigger() {
@@ -671,12 +699,10 @@ async function loadChainTokensAndTrending() {
   $("ltPaginationBar")?.classList.add("hidden");
   $("ltTableBody").innerHTML = `<div style="padding:14px;color:var(--text-3);font-size:12px;">Loading CoinGecko Pro Onchain pools...</div>`;
 
-  const [tokRes, cgRes] = await Promise.all([
-    fetch(`/api/v1/tokens/${cid}`),
-    fetch(`/api/v1/coingecko/trending/${cid}`),
+  const [tokData, cgData] = await Promise.all([
+    cachedFetchJson(`/api/v1/tokens/${cid}`, 5 * 60 * 1000),
+    cachedFetchJson(`/api/v1/coingecko/trending/${cid}`, 60 * 1000),
   ]);
-  const tokData = await tokRes.json();
-  const cgData = await cgRes.json();
 
   state.presetTokens = tokData.tokens || [];
   state.trendingTokens = cgData.tokens || [];

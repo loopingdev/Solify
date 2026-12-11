@@ -31,15 +31,27 @@ const solify = new SolifyPaymentService();
 const walletAuth = new SolanaWalletAuth();
 const webhooks = new WebhookAndSettlementService(db, solify);
 
-// Sync Neon Postgres state before handling dynamic routes & flush writes before serverless responses finish
+// Sync Neon Postgres state before handling DB-backed routes & flush writes before serverless responses finish
+const STATELESS_API_PREFIXES = [
+  "/api/v1/chains",
+  "/api/v1/tokens/",
+  "/api/v1/coingecko/",
+  "/api/v1/qr",
+  "/api/v1/health",
+];
+
 app.use(["/api", "/pay", "/demo"], async (req, res, next) => {
+  const fullPath = req.originalUrl || req.url || "";
+  if (STATELESS_API_PREFIXES.some((p) => fullPath.startsWith(p))) {
+    return next();
+  }
   try {
     await db.syncFromNeon(config.isVercel);
     if (db.storageMode === "neon") {
       const origJson = res.json.bind(res);
       res.json = ((body: any) => {
         db.flush()
-          .catch(() => {})
+          .catch(() => { })
           .finally(() => origJson(body));
         return res;
       }) as typeof res.json;
@@ -47,7 +59,7 @@ app.use(["/api", "/pay", "/demo"], async (req, res, next) => {
       const origRedirect = res.redirect.bind(res);
       res.redirect = ((...args: any[]) => {
         db.flush()
-          .catch(() => {})
+          .catch(() => { })
           .finally(() => (origRedirect as any)(...args));
         return res;
       }) as typeof res.redirect;
@@ -164,6 +176,7 @@ app.all("/api/v1/cron/sweep", async (req: Request, res: Response) => {
 app.get("/api/v1/chains", async (_req: Request, res: Response) => {
   try {
     const chains = await solify.getSupportedChains();
+    res.setHeader("Cache-Control", "public, max-age=120, s-maxage=600, stale-while-revalidate=86400");
     res.json({ totalChains: chains.length, chains });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load chains" });
@@ -178,6 +191,9 @@ app.get("/api/v1/tokens/:chainId", async (req: Request, res: Response) => {
   const search = typeof req.query.search === "string" ? req.query.search : undefined;
   try {
     const tokens = await solify.getTokensForChain(chainId, search);
+    if (!search) {
+      res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+    }
     return res.json({ chainId, totalTokens: tokens.length, tokens });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Failed to load tokens" });
@@ -192,6 +208,7 @@ app.get("/api/v1/coingecko/trending/:chainId", async (req: Request, res: Respons
   }
   try {
     const tokens = await solify.coingecko.getTrendingLongTailTokens(chainId, 12);
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     return res.json({ chainId, poweredBy: "CoinGecko Pro Onchain API", total: tokens.length, tokens });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Failed to fetch CoinGecko trending tokens" });
@@ -537,416 +554,416 @@ app.get("/api/v1/products/:productId", (req: Request, res: Response) => {
   return res.json({ product });
 });
 
-app.patch("/api/v1/products/:productId", async (req: Request, res: Response) => {
-  const existing = db.getProductWithInventory(String(req.params.productId));
-  if (!existing) {
-    return res.status(404).json({ error: "Product not found" });
-  }
-  const merchant = resolveMerchantForWrite(req, existing.merchantId);
-  if (!merchant) {
-    return res.status(401).json({
-      error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
-    });
-  }
-  const parsed = updateProductSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid product update payload", details: parsed.error.flatten() });
-  }
-  const updated = db.updateProduct(existing.id, merchant.id, parsed.data);
-  if (!updated) return res.status(404).json({ error: "Product not found" });
-  if (parsed.data.stock !== undefined || parsed.data.stockDelta !== undefined) {
-    await webhooks.emitProductInventoryEvents(merchant, updated).catch(() => {});
-  }
-  return res.json({ product: updated });
-});
-
-app.delete("/api/v1/products/:productId", (req: Request, res: Response) => {
-  const existing = db.getProductWithInventory(String(req.params.productId));
-  if (!existing) {
-    return res.status(404).json({ error: "Product not found" });
-  }
-  const merchant = resolveMerchantForWrite(req, existing.merchantId);
-  if (!merchant) {
-    return res.status(401).json({
-      error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
-    });
-  }
-  db.deleteProduct(existing.id, merchant.id);
-  return res.json({ deleted: true, productId: existing.id });
-});
-
-// --- Checkout Sessions (Easy 1-Call Integration for Any Store) ---
-const createSessionSchema = z
-  .object({
-    productId: z.string().min(4).max(80).optional(),
-    quantity: z.coerce.number().int().min(1).max(10_000).optional(),
-    amountUsd: z.coerce.number().positive().max(1_000_000).optional(),
-    itemName: z.string().min(1).max(120).optional(),
-    itemDescription: z.string().max(300).optional(),
-    orderId: z.string().max(80).optional(),
-    successUrl: z.string().url().optional().or(z.literal("")),
-    expiresInMinutes: z.coerce.number().int().min(1).max(1440).optional(),
-    metadata: metadataSchema,
-  })
-  .refine((data) => Boolean(data.productId) || (Boolean(data.amountUsd) && Boolean(data.itemName)), {
-    message: "Provide either productId or both amountUsd and itemName.",
-  });
-
-app.post("/api/v1/checkout/sessions", async (req: Request, res: Response) => {
-  const apiKey = extractApiKey(req);
-  if (!apiKey) {
-    return res.status(401).json({ error: "Missing x-api-key header (use your Solify pk_solify_ or sk_solify_ key)" });
-  }
-  const merchant = db.findMerchantByApiKey(apiKey);
-  if (!merchant) {
-    return res.status(401).json({ error: "Invalid Solify API key" });
-  }
-  const parsed = createSessionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid checkout session payload", details: parsed.error.flatten() });
-  }
-
-  let session;
-  try {
-    session = db.createSession(merchant, parsed.data);
-  } catch (err: any) {
-    if (err instanceof InventoryError) {
-      return res.status(err.statusCode).json({
-        error: err.message,
-        code: err.code,
-        availableStock: err.availableStock,
+  app.patch("/api/v1/products/:productId", async (req: Request, res: Response) => {
+    const existing = db.getProductWithInventory(String(req.params.productId));
+    if (!existing) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+    const merchant = resolveMerchantForWrite(req, existing.merchantId);
+    if (!merchant) {
+      return res.status(401).json({
+        error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
       });
     }
-    return res.status(400).json({ error: err?.message || "Failed to create checkout session" });
-  }
-
-  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
-  const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
-  const baseUrl = getRequestBaseUrl(req);
-  return res.status(201).json({
-    sessionId: session.id,
-    checkoutUrl: `${baseUrl}/checkout/${session.id}`,
-    expiresAt: session.expiresAt,
-    session,
-    ...(product ? { product } : {}),
-  });
-});
-
-app.get("/api/v1/checkout/sessions/:sessionId", async (req: Request, res: Response) => {
-  const id = String(req.params.sessionId);
-  const shouldCheck = req.query.check === "1" || req.query.check === "true";
-  const session = shouldCheck ? await webhooks.checkSingleSession(id) : db.getSession(id);
-  if (!session) return res.status(404).json({ error: "Checkout session not found" });
-  return res.json({ session });
-});
-
-// --- Real-Time Session Events Stream (SSE for QR Settlement & 15m Expiry) ---
-app.get("/api/v1/checkout/sessions/:sessionId/events", (req: Request, res: Response) => {
-  const session = db.getSession(String(req.params.sessionId));
-  if (!session) return res.status(404).json({ error: "Checkout session not found" });
-
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-  res.flushHeaders?.();
-
-  // Send immediate snapshot
-  res.write(`data: ${JSON.stringify({ event: `checkout.session.${session.status}`, session })}\n\n`);
-
-  const unsubscribe = webhooks.subscribeSession(session.id, (payload) => {
-    res.write(`data: ${JSON.stringify(payload)}\n\n`);
-  });
-
-  const keepAlive = setInterval(() => {
-    res.write(`: ping\n\n`);
-  }, 20_000);
-
-  req.on("close", () => {
-    clearInterval(keepAlive);
-    unsubscribe();
-  });
-});
-
-const quoteSchema = z.object({
-  payChainId: z.coerce.number().int().positive(),
-  payToken: z.string().min(1).max(120),
-  buyerAddress: z.string().max(120).optional(),
-});
-
-app.post("/api/v1/checkout/sessions/:sessionId/quote", async (req: Request, res: Response) => {
-  const session = db.getSession(String(req.params.sessionId));
-  if (!session) return res.status(404).json({ error: "Checkout session not found" });
-  if (session.status === "expired") {
-    return res.status(410).json({
-      error: "This payment link has expired (15-minute session window elapsed). Create a new checkout session to continue.",
-      expired: true,
-      expiresAt: session.expiresAt,
-    });
-  }
-  if (session.status === "settled" || session.status === "submitted") {
-    return res.status(409).json({
-      error: "This payment session has already been paid.",
-      status: session.status,
-    });
-  }
-
-  const parsed = quoteSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid quote parameters", details: parsed.error.flatten() });
-  }
-
-  try {
-    const quote = await solify.quoteSessionPayment({
-      session,
-      payChainId: parsed.data.payChainId,
-      payToken: parsed.data.payToken,
-      buyerAddress: parsed.data.buyerAddress,
-    });
-    return res.json({ quote });
-  } catch (err: any) {
-    return res.status(400).json({ error: err?.message || "Unable to find a route to Solana USDC for this token/amount." });
-  }
-});
-
-const confirmSchema = z.object({
-  payChainId: z.coerce.number().int().positive(),
-  payChainName: z.string().min(1),
-  payTokenSymbol: z.string().min(1),
-  payTokenAddress: z.string().min(1),
-  payAmountFormatted: z.string().min(1),
-  routeLabel: z.string().min(1),
-  routeType: z.string().min(1),
-  txHash: z.string().min(10),
-  buyerAddress: z.string().min(10),
-});
-
-app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, res: Response) => {
-  const session = db.getSession(String(req.params.sessionId));
-  if (!session) return res.status(404).json({ error: "Checkout session not found" });
-  if (session.status === "expired") {
-    return res.status(410).json({
-      error: "This payment link has expired and can no longer accept payments.",
-      expired: true,
-    });
-  }
-
-  const parsed = confirmSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid payment confirmation payload" });
-  }
-
-  let explorerUrl: string | undefined;
-  let status: "submitted" | "settled" = "submitted";
-  try {
-    const txSt: any = await solify.zipzap.getTxStatus({
-      chainId: parsed.data.payChainId,
-      txHash: parsed.data.txHash,
-    });
-    explorerUrl = txSt?.explorerUrl;
-    if (txSt?.found && (txSt.status === "success" || txSt.status === "confirmed" || txSt.status === "finalized")) {
-      status = "settled";
+    const parsed = updateProductSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid product update payload", details: parsed.error.flatten() });
     }
-  } catch {
-    // Non-core EVM chains may not have a static RPC in ZipZapClient; keep submitted
-  }
-
-  const updated = db.updateSessionPayment(session.id, status, {
-    ...parsed.data,
-    submittedAt: new Date().toISOString(),
-    settledAt: status === "settled" ? new Date().toISOString() : undefined,
-    explorerUrl,
-  });
-
-  // Fire signed merchant webhook & push live SSE update
-  if (updated) {
-    await webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => {});
-    if (status === "settled") {
-      await webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => {});
+    const updated = db.updateProduct(existing.id, merchant.id, parsed.data);
+    if (!updated) return res.status(404).json({ error: "Product not found" });
+    if (parsed.data.stock !== undefined || parsed.data.stockDelta !== undefined) {
+      await webhooks.emitProductInventoryEvents(merchant, updated).catch(() => { });
     }
-  }
-
-  return res.json({ session: updated });
-});
-
-// Cancel an unpaid open checkout session immediately (releases any reserved product stock)
-app.post("/api/v1/checkout/sessions/:sessionId/cancel", async (req: Request, res: Response) => {
-  const session = db.getSession(String(req.params.sessionId));
-  if (!session) return res.status(404).json({ error: "Checkout session not found" });
-  if (session.status === "settled" || session.status === "submitted") {
-    return res.status(409).json({
-      error: "Cannot cancel a session that has already been paid or submitted.",
-      status: session.status,
-    });
-  }
-  const expired = session.status === "expired" ? session : db.markSessionExpired(session.id) || session;
-  await webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => {});
-  const product = expired.productId ? db.getProductWithInventory(expired.productId) : undefined;
-  return res.json({
-    session: expired,
-    ...(product ? { product } : {}),
+    return res.json({ product: updated });
   });
-});
 
-// --- Reusable 1-Link Payment Links (Stripe Payment Links style: /pay/lnk_...) ---
-const createPaymentLinkSchema = z.object({
-  merchantId: z.string().min(4),
-  title: z.string().min(1).max(120),
-  description: z.string().max(300).optional(),
-  amountUsd: z.coerce.number().positive().max(1_000_000),
-});
-
-app.post("/api/v1/payment-links", (req: Request, res: Response) => {
-  const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
-  if (!ownerWallet) {
-    return res.status(401).json({ error: "Connect and sign in with your Solana wallet to create a Payment Link." });
-  }
-  const parsed = createPaymentLinkSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid payment link details", details: parsed.error.flatten() });
-  }
-  const merchant = db.findMerchantById(parsed.data.merchantId);
-  if (!merchant || (merchant.ownerWallet || merchant.solanaSettlementWallet) !== ownerWallet) {
-    return res.status(404).json({ error: "Store not found or not owned by your connected Solana wallet." });
-  }
-  const link = db.createPaymentLink(merchant, parsed.data);
-  const baseUrl = getRequestBaseUrl(req);
-  return res.status(201).json({
-    paymentLink: {
-      ...link,
-      url: `${baseUrl}/pay/${link.id}`,
-    },
-  });
-});
-
-app.get("/api/v1/payment-links/:linkId", async (req: Request, res: Response) => {
-  const link = db.getPaymentLink(String(req.params.linkId));
-  if (!link) return res.status(404).json({ error: "Payment link not found or inactive." });
-  const merchant = db.findMerchantById(link.merchantId);
-  if (!merchant) return res.status(404).json({ error: "Merchant store not found." });
-
-  // Auto-create a fresh Checkout Session for this visitor so the 1-Link works for unlimited buyers
-  const session = db.createSession(merchant, {
-    amountUsd: link.amountUsd,
-    itemName: link.title,
-    itemDescription: link.description,
-    orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
-  });
-  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
-  const baseUrl = getRequestBaseUrl(req);
-  return res.json({
-    paymentLink: { ...link, url: `${baseUrl}/pay/${link.id}` },
-    sessionUrl: `${baseUrl}/pay/${link.id}/${session.id}`,
-    session,
-  });
-});
-
-// --- Built-in Real Merchant Storefront Demo (/demo) + Live HMAC Webhook Receiver ---
-function verifyDemoWebhookSignature(rawBody: string, sigHeader: string): boolean {
-  if (!sigHeader) return false;
-  const parts = Object.fromEntries(
-    sigHeader.split(",").map((p) => {
-      const idx = p.indexOf("=");
-      return idx > 0 ? [p.slice(0, idx).trim(), p.slice(idx + 1).trim()] : [p.trim(), ""];
-    })
-  );
-  if (!parts.t || !parts.v1) return false;
-  // Verify against any registered merchant secret key (supports both demo store and custom stores)
-  const keys = [
-    process.env.SOLIFY_SECRET_KEY || "sk_solify_demo_hackathon_2026",
-    ...db.listMerchantsPublic().map((m) => db.findMerchantById(m.id)?.secretKey).filter((k): k is string => Boolean(k)),
-  ];
-  const provided = Buffer.from(parts.v1);
-  for (const secretKey of new Set(keys)) {
-    const expected = Buffer.from(
-      crypto.createHmac("sha256", secretKey).update(`${parts.t}.${rawBody}`).digest("hex")
-    );
-    if (provided.length === expected.length && crypto.timingSafeEqual(provided, expected)) {
-      return true;
+  app.delete("/api/v1/products/:productId", (req: Request, res: Response) => {
+    const existing = db.getProductWithInventory(String(req.params.productId));
+    if (!existing) {
+      return res.status(404).json({ error: "Product not found" });
     }
-  }
-  return false;
-}
-
-app.post("/demo/webhooks/solify", (req: Request, res: Response) => {
-  const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : JSON.stringify(req.body || {});
-  const sigHeader = String(req.header("x-solify-signature") || "");
-  const eventHeader = String(req.header("x-solify-event") || "unknown");
-  const verified = verifyDemoWebhookSignature(rawBody, sigHeader);
-  const parsed = req.body && typeof req.body === "object" ? req.body : {};
-
-  const entry = {
-    id: parsed?.id || `wh_${Date.now()}`,
-    event: parsed?.event || eventHeader,
-    verified,
-    sessionId: parsed?.data?.session?.id || null,
-    status: parsed?.data?.session?.status || null,
-    amountUsd: parsed?.data?.session?.amountUsd ?? null,
-    receivedAt: new Date().toISOString(),
-  };
-  db.recordDemoWebhook(entry);
-  return res.json({ received: true, verified });
-});
-
-app.get("/demo/api/webhooks-log", (_req: Request, res: Response) => {
-  return res.json({ webhooks: db.listDemoWebhooks() });
-});
-
-app.get(["/demo", "/demo/"], (_req: Request, res: Response) => {
-  return res.sendFile(path.join(demoDir, "index.html"));
-});
-
-// --- Static Frontend & Drop-in Embed ---
-app.use(express.static(publicDir));
-
-// Visiting a reusable 1-Link (/pay/lnk_...) mints a unique 15-minute session slug
-// and redirects the buyer to /pay/:linkId/:sessionId (Stripe Payment Links behavior)
-app.get("/pay/:linkId", async (req: Request, res: Response) => {
-  const link = db.getPaymentLink(String(req.params.linkId));
-  if (!link) return res.sendFile(path.join(publicDir, "index.html"));
-  const merchant = db.findMerchantById(link.merchantId);
-  if (!merchant) return res.sendFile(path.join(publicDir, "index.html"));
-
-  const session = db.createSession(merchant, {
-    amountUsd: link.amountUsd,
-    itemName: link.title,
-    itemDescription: link.description,
-    orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
-  });
-  await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => {});
-  const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
-  return res.redirect(302, `/pay/${encodeURIComponent(link.id)}/${encodeURIComponent(session.id)}${qs}`);
-});
-
-app.get("/pay/:linkId/:sessionId", (_req: Request, res: Response) => {
-  res.sendFile(path.join(publicDir, "index.html"));
-});
-
-app.get("/checkout/:sessionId", (_req: Request, res: Response) => {
-  res.sendFile(path.join(publicDir, "index.html"));
-});
-
-app.get(["/merchant", "/merchant/:section", "/docs", "/docs/:section"], (_req: Request, res: Response) => {
-  res.sendFile(path.join(publicDir, "index.html"));
-});
-
-app.get("*", (_req: Request, res: Response) => {
-  res.sendFile(path.join(publicDir, "index.html"));
-});
-
-if (!config.isVercel) {
-  db.syncFromNeon()
-    .then(() => {
-      webhooks.startWatcher(12_000);
-      app.listen(config.port, () => {
-        console.log(
-          `⚡ Solify running at ${config.publicBaseUrl} (Storage: ${db.storageMode} · Settlement: Solana USDC · Data: CoinGecko API)`
-        );
+    const merchant = resolveMerchantForWrite(req, existing.merchantId);
+    if (!merchant) {
+      return res.status(401).json({
+        error: "Authentication required. Pass your Secret API key (sk_solify_...) or sign in with the owning Solana wallet.",
       });
-    })
-    .catch((err) => {
-      console.error("Failed to initialize Solify storage:", err);
-      process.exit(1);
-    });
-}
+    }
+    db.deleteProduct(existing.id, merchant.id);
+    return res.json({ deleted: true, productId: existing.id });
+  });
 
-export default app;
+  // --- Checkout Sessions (Easy 1-Call Integration for Any Store) ---
+  const createSessionSchema = z
+    .object({
+      productId: z.string().min(4).max(80).optional(),
+      quantity: z.coerce.number().int().min(1).max(10_000).optional(),
+      amountUsd: z.coerce.number().positive().max(1_000_000).optional(),
+      itemName: z.string().min(1).max(120).optional(),
+      itemDescription: z.string().max(300).optional(),
+      orderId: z.string().max(80).optional(),
+      successUrl: z.string().url().optional().or(z.literal("")),
+      expiresInMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+      metadata: metadataSchema,
+    })
+    .refine((data) => Boolean(data.productId) || (Boolean(data.amountUsd) && Boolean(data.itemName)), {
+      message: "Provide either productId or both amountUsd and itemName.",
+    });
+
+    app.post("/api/v1/checkout/sessions", async (req: Request, res: Response) => {
+      const apiKey = extractApiKey(req);
+      if (!apiKey) {
+        return res.status(401).json({ error: "Missing x-api-key header (use your Solify pk_solify_ or sk_solify_ key)" });
+      }
+      const merchant = db.findMerchantByApiKey(apiKey);
+      if (!merchant) {
+        return res.status(401).json({ error: "Invalid Solify API key" });
+      }
+      const parsed = createSessionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid checkout session payload", details: parsed.error.flatten() });
+      }
+
+      let session;
+      try {
+        session = db.createSession(merchant, parsed.data);
+      } catch (err: any) {
+        if (err instanceof InventoryError) {
+          return res.status(err.statusCode).json({
+            error: err.message,
+            code: err.code,
+            availableStock: err.availableStock,
+          });
+        }
+        return res.status(400).json({ error: err?.message || "Failed to create checkout session" });
+      }
+
+      await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+      const product = session.productId ? db.getProductWithInventory(session.productId) : undefined;
+      const baseUrl = getRequestBaseUrl(req);
+      return res.status(201).json({
+        sessionId: session.id,
+        checkoutUrl: `${baseUrl}/checkout/${session.id}`,
+        expiresAt: session.expiresAt,
+        session,
+        ...(product ? { product } : {}),
+      });
+    });
+
+    app.get("/api/v1/checkout/sessions/:sessionId", async (req: Request, res: Response) => {
+      const id = String(req.params.sessionId);
+      const shouldCheck = req.query.check === "1" || req.query.check === "true";
+      const session = shouldCheck ? await webhooks.checkSingleSession(id) : db.getSession(id);
+      if (!session) return res.status(404).json({ error: "Checkout session not found" });
+      return res.json({ session });
+    });
+
+    // --- Real-Time Session Events Stream (SSE for QR Settlement & 15m Expiry) ---
+    app.get("/api/v1/checkout/sessions/:sessionId/events", (req: Request, res: Response) => {
+      const session = db.getSession(String(req.params.sessionId));
+      if (!session) return res.status(404).json({ error: "Checkout session not found" });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      res.flushHeaders?.();
+
+      // Send immediate snapshot
+      res.write(`data: ${JSON.stringify({ event: `checkout.session.${session.status}`, session })}\n\n`);
+
+      const unsubscribe = webhooks.subscribeSession(session.id, (payload) => {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      });
+
+      const keepAlive = setInterval(() => {
+        res.write(`: ping\n\n`);
+      }, 20_000);
+
+      req.on("close", () => {
+        clearInterval(keepAlive);
+        unsubscribe();
+      });
+    });
+
+    const quoteSchema = z.object({
+      payChainId: z.coerce.number().int().positive(),
+      payToken: z.string().min(1).max(120),
+      buyerAddress: z.string().max(120).optional(),
+    });
+
+    app.post("/api/v1/checkout/sessions/:sessionId/quote", async (req: Request, res: Response) => {
+      const session = db.getSession(String(req.params.sessionId));
+      if (!session) return res.status(404).json({ error: "Checkout session not found" });
+      if (session.status === "expired") {
+        return res.status(410).json({
+          error: "This payment link has expired (15-minute session window elapsed). Create a new checkout session to continue.",
+          expired: true,
+          expiresAt: session.expiresAt,
+        });
+      }
+      if (session.status === "settled" || session.status === "submitted") {
+        return res.status(409).json({
+          error: "This payment session has already been paid.",
+          status: session.status,
+        });
+      }
+
+      const parsed = quoteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid quote parameters", details: parsed.error.flatten() });
+      }
+
+      try {
+        const quote = await solify.quoteSessionPayment({
+          session,
+          payChainId: parsed.data.payChainId,
+          payToken: parsed.data.payToken,
+          buyerAddress: parsed.data.buyerAddress,
+        });
+        return res.json({ quote });
+      } catch (err: any) {
+        return res.status(400).json({ error: err?.message || "Unable to find a route to Solana USDC for this token/amount." });
+      }
+    });
+
+    const confirmSchema = z.object({
+      payChainId: z.coerce.number().int().positive(),
+      payChainName: z.string().min(1),
+      payTokenSymbol: z.string().min(1),
+      payTokenAddress: z.string().min(1),
+      payAmountFormatted: z.string().min(1),
+      routeLabel: z.string().min(1),
+      routeType: z.string().min(1),
+      txHash: z.string().min(10),
+      buyerAddress: z.string().min(10),
+    });
+
+    app.post("/api/v1/checkout/sessions/:sessionId/confirm", async (req: Request, res: Response) => {
+      const session = db.getSession(String(req.params.sessionId));
+      if (!session) return res.status(404).json({ error: "Checkout session not found" });
+      if (session.status === "expired") {
+        return res.status(410).json({
+          error: "This payment link has expired and can no longer accept payments.",
+          expired: true,
+        });
+      }
+
+      const parsed = confirmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid payment confirmation payload" });
+      }
+
+      let explorerUrl: string | undefined;
+      let status: "submitted" | "settled" = "submitted";
+      try {
+        const txSt: any = await solify.zipzap.getTxStatus({
+          chainId: parsed.data.payChainId,
+          txHash: parsed.data.txHash,
+        });
+        explorerUrl = txSt?.explorerUrl;
+        if (txSt?.found && (txSt.status === "success" || txSt.status === "confirmed" || txSt.status === "finalized")) {
+          status = "settled";
+        }
+      } catch {
+        // Non-core EVM chains may not have a static RPC in ZipZapClient; keep submitted
+      }
+
+      const updated = db.updateSessionPayment(session.id, status, {
+        ...parsed.data,
+        submittedAt: new Date().toISOString(),
+        settledAt: status === "settled" ? new Date().toISOString() : undefined,
+        explorerUrl,
+      });
+
+      // Fire signed merchant webhook & push live SSE update
+      if (updated) {
+        await webhooks.emitSessionEvent("checkout.session.submitted", updated).catch(() => { });
+        if (status === "settled") {
+          await webhooks.emitSessionEvent("checkout.session.settled", updated).catch(() => { });
+        }
+      }
+
+      return res.json({ session: updated });
+    });
+
+    // Cancel an unpaid open checkout session immediately (releases any reserved product stock)
+      app.post("/api/v1/checkout/sessions/:sessionId/cancel", async (req: Request, res: Response) => {
+        const session = db.getSession(String(req.params.sessionId));
+        if (!session) return res.status(404).json({ error: "Checkout session not found" });
+        if (session.status === "settled" || session.status === "submitted") {
+          return res.status(409).json({
+            error: "Cannot cancel a session that has already been paid or submitted.",
+            status: session.status,
+          });
+        }
+        const expired = session.status === "expired" ? session : db.markSessionExpired(session.id) || session;
+        await webhooks.emitSessionEvent("checkout.session.expired", expired).catch(() => { });
+        const product = expired.productId ? db.getProductWithInventory(expired.productId) : undefined;
+        return res.json({
+          session: expired,
+          ...(product ? { product } : {}),
+        });
+      });
+
+      // --- Reusable 1-Link Payment Links (Stripe Payment Links style: /pay/lnk_...) ---
+      const createPaymentLinkSchema = z.object({
+        merchantId: z.string().min(4),
+        title: z.string().min(1).max(120),
+        description: z.string().max(300).optional(),
+        amountUsd: z.coerce.number().positive().max(1_000_000),
+      });
+
+      app.post("/api/v1/payment-links", (req: Request, res: Response) => {
+        const ownerWallet = walletAuth.verifyBearer(req.header("authorization"));
+        if (!ownerWallet) {
+          return res.status(401).json({ error: "Connect and sign in with your Solana wallet to create a Payment Link." });
+        }
+        const parsed = createPaymentLinkSchema.safeParse(req.body);
+        if (!parsed.success) {
+          return res.status(400).json({ error: "Invalid payment link details", details: parsed.error.flatten() });
+        }
+        const merchant = db.findMerchantById(parsed.data.merchantId);
+        if (!merchant || (merchant.ownerWallet || merchant.solanaSettlementWallet) !== ownerWallet) {
+          return res.status(404).json({ error: "Store not found or not owned by your connected Solana wallet." });
+        }
+        const link = db.createPaymentLink(merchant, parsed.data);
+        const baseUrl = getRequestBaseUrl(req);
+        return res.status(201).json({
+          paymentLink: {
+            ...link,
+            url: `${baseUrl}/pay/${link.id}`,
+          },
+        });
+      });
+
+        app.get("/api/v1/payment-links/:linkId", async (req: Request, res: Response) => {
+          const link = db.getPaymentLink(String(req.params.linkId));
+          if (!link) return res.status(404).json({ error: "Payment link not found or inactive." });
+          const merchant = db.findMerchantById(link.merchantId);
+          if (!merchant) return res.status(404).json({ error: "Merchant store not found." });
+
+          // Auto-create a fresh Checkout Session for this visitor so the 1-Link works for unlimited buyers
+          const session = db.createSession(merchant, {
+            amountUsd: link.amountUsd,
+            itemName: link.title,
+            itemDescription: link.description,
+            orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
+          });
+          await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+          const baseUrl = getRequestBaseUrl(req);
+          return res.json({
+            paymentLink: { ...link, url: `${baseUrl}/pay/${link.id}` },
+            sessionUrl: `${baseUrl}/pay/${link.id}/${session.id}`,
+            session,
+          });
+        });
+
+        // --- Built-in Real Merchant Storefront Demo (/demo) + Live HMAC Webhook Receiver ---
+        function verifyDemoWebhookSignature(rawBody: string, sigHeader: string): boolean {
+          if (!sigHeader) return false;
+          const parts = Object.fromEntries(
+            sigHeader.split(",").map((p) => {
+              const idx = p.indexOf("=");
+              return idx > 0 ? [p.slice(0, idx).trim(), p.slice(idx + 1).trim()] : [p.trim(), ""];
+            })
+          );
+          if (!parts.t || !parts.v1) return false;
+          // Verify against any registered merchant secret key (supports both demo store and custom stores)
+          const keys = [
+            process.env.SOLIFY_SECRET_KEY || "sk_solify_demo_hackathon_2026",
+            ...db.listMerchantsPublic().map((m) => db.findMerchantById(m.id)?.secretKey).filter((k): k is string => Boolean(k)),
+          ];
+          const provided = Buffer.from(parts.v1);
+          for (const secretKey of new Set(keys)) {
+            const expected = Buffer.from(
+              crypto.createHmac("sha256", secretKey).update(`${parts.t}.${rawBody}`).digest("hex")
+            );
+            if (provided.length === expected.length && crypto.timingSafeEqual(provided, expected)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        app.post("/demo/webhooks/solify", (req: Request, res: Response) => {
+          const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : JSON.stringify(req.body || {});
+          const sigHeader = String(req.header("x-solify-signature") || "");
+          const eventHeader = String(req.header("x-solify-event") || "unknown");
+          const verified = verifyDemoWebhookSignature(rawBody, sigHeader);
+          const parsed = req.body && typeof req.body === "object" ? req.body : {};
+
+          const entry = {
+            id: parsed?.id || `wh_${Date.now()}`,
+            event: parsed?.event || eventHeader,
+            verified,
+            sessionId: parsed?.data?.session?.id || null,
+            status: parsed?.data?.session?.status || null,
+            amountUsd: parsed?.data?.session?.amountUsd ?? null,
+            receivedAt: new Date().toISOString(),
+          };
+          db.recordDemoWebhook(entry);
+          return res.json({ received: true, verified });
+        });
+
+        app.get("/demo/api/webhooks-log", (_req: Request, res: Response) => {
+          return res.json({ webhooks: db.listDemoWebhooks() });
+        });
+
+        app.get(["/demo", "/demo/"], (_req: Request, res: Response) => {
+          return res.sendFile(path.join(demoDir, "index.html"));
+        });
+
+        // --- Static Frontend & Drop-in Embed ---
+        app.use(express.static(publicDir));
+
+        // Visiting a reusable 1-Link (/pay/lnk_...) mints a unique 15-minute session slug
+        // and redirects the buyer to /pay/:linkId/:sessionId (Stripe Payment Links behavior)
+          app.get("/pay/:linkId", async (req: Request, res: Response) => {
+            const link = db.getPaymentLink(String(req.params.linkId));
+            if (!link) return res.sendFile(path.join(publicDir, "index.html"));
+            const merchant = db.findMerchantById(link.merchantId);
+            if (!merchant) return res.sendFile(path.join(publicDir, "index.html"));
+
+            const session = db.createSession(merchant, {
+              amountUsd: link.amountUsd,
+              itemName: link.title,
+              itemDescription: link.description,
+              orderId: `LNK-${link.id.slice(-6).toUpperCase()}`,
+            });
+            await webhooks.emitSessionEvent("checkout.session.created", session).catch(() => { });
+            const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+            return res.redirect(302, `/pay/${encodeURIComponent(link.id)}/${encodeURIComponent(session.id)}${qs}`);
+          });
+
+          app.get("/pay/:linkId/:sessionId", (_req: Request, res: Response) => {
+            res.sendFile(path.join(publicDir, "index.html"));
+          });
+
+          app.get("/checkout/:sessionId", (_req: Request, res: Response) => {
+            res.sendFile(path.join(publicDir, "index.html"));
+          });
+
+          app.get(["/merchant", "/merchant/:section", "/docs", "/docs/:section"], (_req: Request, res: Response) => {
+            res.sendFile(path.join(publicDir, "index.html"));
+          });
+
+          app.get("*", (_req: Request, res: Response) => {
+            res.sendFile(path.join(publicDir, "index.html"));
+          });
+
+          if (!config.isVercel) {
+            db.syncFromNeon()
+              .then(() => {
+                webhooks.startWatcher(12_000);
+                app.listen(config.port, () => {
+                  console.log(
+                    `⚡ Solify running at ${config.publicBaseUrl} (Storage: ${db.storageMode} · Settlement: Solana USDC · Data: CoinGecko API)`
+                  );
+                });
+              })
+              .catch((err) => {
+                console.error("Failed to initialize Solify storage:", err);
+                process.exit(1);
+              });
+          }
+
+          export default app;
