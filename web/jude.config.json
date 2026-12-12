@@ -1,0 +1,12 @@
+{
+  "framework": "vite",
+  "typescript": true,
+  "tailwindVersion": "v4",
+  "aliases": {
+    "components": "@/components/ui",
+    "blocks": "@/components/blocks",
+    "utils": "@/lib/utils"
+  },
+  "registryUrl": "http://localhost:3000/api/registry",
+  "preset": "cobalt"
+}

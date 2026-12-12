@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Solify — Accept Any Token. Settle in Solana USDC.</title>
+    <meta
+      name="description"
+      content="Non-custodial multi-chain crypto checkout for online stores. Buyers pay with any token across 50+ verified mainnets; merchants settle 100% in Solana USDC."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        var q = window.location.search || "";
+        var savedTheme = null;
+        try { savedTheme = localStorage.getItem("solify_theme"); } catch (e) {}
+        var isDark = q.indexOf("embed=1") !== -1 ? true : savedTheme !== "light";
+        document.documentElement.classList.toggle("dark", isDark);
+        if (q.indexOf("embed=1") !== -1) document.documentElement.classList.add("embed-mode");
+      })();
+    </script>
+  </head>
+  <body class="bg-[var(--jude-bg)] text-[var(--jude-fg)] antialiased selection:bg-[var(--jude-primary)] selection:text-[var(--jude-primary-fg)]">
+    <div id="root"></div>
+    <script src="/embed.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
