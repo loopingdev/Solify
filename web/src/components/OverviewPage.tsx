@@ -26,7 +26,7 @@ export function OverviewPage({ onGoMerchant, onGoDocs, soundEnabled }: OverviewP
           <h1 className="text-4xl font-extrabold tracking-tight text-[var(--jude-fg)] sm:text-5xl lg:text-[54px] lg:leading-[1.06]">
             Accept any token.
             <br />
-            <span className="bg-gradient-to-r from-zinc-900 via-zinc-600 to-zinc-400 bg-clip-text text-transparent dark:from-white dark:via-zinc-200 dark:to-zinc-500">
+            <span className="bg-gradient-to-r from-zinc-950 via-zinc-700 to-zinc-500 bg-clip-text text-transparent dark:from-white dark:via-zinc-200 dark:to-zinc-400">
               Settle in Solana USDC.
             </span>
           </h1>

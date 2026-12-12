@@ -1,6 +1,7 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* JudeUI Semantic Design Tokens — Light & Dark Theme Parity (Solify Emerald Preset) */
+/* JudeUI Semantic Design Tokens — Light & Dark Theme Parity (Silver / Obsidian) */
 :root {
   --jude-bg: #f8fafc;
   --jude-bg-elevated: #ffffff;
