@@ -17,12 +17,12 @@
   --jude-border-subtle: #f4f4f5;
   --jude-border-strong: #d4d4d8;
 
-  --jude-primary: #059669;
-  --jude-primary-hover: #047857;
-  --jude-primary-active: #065f46;
+  --jude-primary: #18181b;
+  --jude-primary-hover: #27272a;
+  --jude-primary-active: #09090b;
   --jude-primary-fg: #ffffff;
-  --jude-primary-soft: rgba(5, 150, 105, 0.1);
-  --jude-primary-soft-fg: #047857;
+  --jude-primary-soft: rgba(24, 24, 27, 0.07);
+  --jude-primary-soft-fg: #18181b;
 
   --jude-secondary: #f4f4f5;
   --jude-secondary-hover: #e4e4e7;
@@ -38,7 +38,7 @@
   --jude-danger-soft: rgba(220, 38, 38, 0.12);
   --jude-info: #0284c7;
 
-  --jude-ring: #059669;
+  --jude-ring: #18181b;
   --jude-ring-offset: #ffffff;
 
   --jude-radius-xs: 4px;
@@ -76,19 +76,19 @@
   --jude-border-subtle: #1f1f23;
   --jude-border-strong: #3f3f46;
 
-  --jude-primary: #00e599;
-  --jude-primary-hover: #10f0a4;
-  --jude-primary-active: #00c985;
-  --jude-primary-fg: #04150e;
-  --jude-primary-soft: rgba(0, 229, 153, 0.12);
-  --jude-primary-soft-fg: #00e599;
+  --jude-primary: #f4f4f5;
+  --jude-primary-hover: #ffffff;
+  --jude-primary-active: #d4d4d8;
+  --jude-primary-fg: #09090b;
+  --jude-primary-soft: rgba(255, 255, 255, 0.08);
+  --jude-primary-soft-fg: #e4e4e7;
 
   --jude-secondary: #18181c;
   --jude-secondary-hover: #24242a;
   --jude-secondary-fg: #fafafa;
 
-  --jude-success: #00e599;
-  --jude-success-soft: rgba(0, 229, 153, 0.12);
+  --jude-success: #10b981;
+  --jude-success-soft: rgba(16, 185, 129, 0.14);
   --jude-warning: #f59e0b;
   --jude-warning-soft: rgba(245, 158, 11, 0.14);
   --jude-danger: #f87171;
@@ -97,7 +97,7 @@
   --jude-danger-soft: rgba(239, 68, 68, 0.14);
   --jude-info: #38bdf8;
 
-  --jude-ring: #00e599;
+  --jude-ring: #e4e4e7;
   --jude-ring-offset: #09090b;
 
   --jude-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
