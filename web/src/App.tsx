@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { LogOut, Moon, Sun, Volume2, VolumeX, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/free-studio";
 import { Dialog, DropdownMenu, ToastProvider, useToast } from "@/components/ui/overlays";
 import { Badge } from "@/components/ui/primitives";
 import { playJudeSound } from "@/components/ui/jude-sounds";
@@ -125,6 +125,9 @@ function SolifyAppInner() {
       setRoute((r) => ({ ...r, tab: "docs" }));
       pushPath(DOCS_SLUGS[route.docsTab], "Docs — Solify");
     }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
   };
 
   const navigateMerchantSub = (sub: MerchantSubTab) => {
@@ -230,29 +233,56 @@ function SolifyAppInner() {
       {/* Top Sticky Header */}
       {!hideChrome && (
         <header className="sticky top-0 z-30 border-b border-[var(--jude-border)] bg-[var(--jude-bg)]/85 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
             <button
               type="button"
               onClick={() => navigateMain("home")}
-              className="flex items-center gap-2.5 text-left"
+              className="flex items-center gap-2.5 justify-self-start text-left cursor-pointer"
             >
               <img src="/favicon.svg" alt="Solify" className="h-7 w-7 rounded-lg" />
               <span className="text-base font-extrabold tracking-tight text-[var(--jude-fg)]">Solify</span>
             </button>
 
-            <div className="order-3 w-full sm:order-2 sm:w-auto">
-              <SegmentedControl
-                value={route.tab === "checkout" ? "home" : route.tab}
-                onChange={(v) => navigateMain(v as MainTab)}
-                options={[
-                  { value: "home", label: "Overview" },
-                  { value: "merchant", label: "Merchant Console" },
-                  { value: "docs", label: "Docs" },
-                ]}
-              />
-            </div>
+            <nav
+              aria-label="Primary navigation"
+              className="order-3 flex w-full justify-center md:order-2 md:w-auto"
+            >
+              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--jude-border)] bg-[var(--jude-bg-elevated)] p-1 shadow-[var(--jude-shadow-xs)]">
+                {(
+                  [
+                    { value: "home", label: "Overview" },
+                    { value: "merchant", label: "Merchant Console" },
+                    { value: "docs", label: "Docs" },
+                  ] as const
+                ).map((item) => {
+                  const active = (route.tab === "checkout" ? "home" : route.tab) === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => navigateMain(item.value)}
+                      className={`relative whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "text-[var(--jude-primary-fg)]"
+                          : "text-[var(--jude-fg-secondary)] hover:text-[var(--jude-fg)]"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="solify-header-nav-pill"
+                          transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                          className="absolute inset-0 rounded-full bg-[var(--jude-primary)] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
 
-            <div className="order-2 flex items-center gap-2 sm:order-3">
+            <div className="order-2 flex items-center justify-end gap-2 justify-self-end md:order-3">
               <Button
                 size="sm"
                 variant="outline"
